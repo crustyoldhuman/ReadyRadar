@@ -112,7 +112,7 @@ A fully featured, compact, efficient, and privacy-respecting weather app that li
   * GitHub: https://github.com/crustyoldhuman/SkyPeek
   * Microsoft Store: https://apps.microsoft.com/detail/9pk6cb35bsgd
 
-<p align=center><img height="225" src="https://github.com/user-attachments/assets/9988126a-3bcc-48c0-ad01-afd7648da16e" /></p>
+<p align=center><img height="175" src="https://github.com/user-attachments/assets/9988126a-3bcc-48c0-ad01-afd7648da16e" /></p>
 
 <h3><p align=center>ProperDim</h3></p>
 A tiny-but-mighty Windows screen brightness management and automation utility for non-DDC screens (HD TVs, janky monitors, etc.) with a scheduler, hotkeys, and custom minimum brightness.
@@ -120,7 +120,7 @@ A tiny-but-mighty Windows screen brightness management and automation utility fo
   * GitHub: https://github.com/crustyoldhuman/ProperDim
   * Microsoft Store: https://apps.microsoft.com/detail/9p4lhj799hxm
 
-<p align=center><img height="225" src="https://github.com/user-attachments/assets/347adefa-d289-4479-887b-3b9f50ac7bb7" /></p>
+<p align=center><img height="175" src="https://github.com/user-attachments/assets/347adefa-d289-4479-887b-3b9f50ac7bb7" /></p>
 
 <h3><p align=center>Rapt Video Player</h3></p>
 A lightweight video player for Windows and the web.
@@ -129,6 +129,6 @@ A lightweight video player for Windows and the web.
   * Microsoft Store: https://apps.microsoft.com/detail/9P074TF9RTJ2
   * Try in Browser: https://crustyoldhuman.github.io/Rapt/RaptVideoPlayer.html
 
-<p align=center><img height="225" src="https://github.com/user-attachments/assets/18b09cc3-1475-4b77-814c-465702004802" /></p>
+<p align=center><img height="175" src="https://github.com/user-attachments/assets/18b09cc3-1475-4b77-814c-465702004802" /></p>
 
 Created with love by crustyoldhuman.
