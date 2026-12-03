@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.CacheControl
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -64,6 +66,11 @@ data class PendingSavedLocation(
     val longitude: Double,
     val zoom: Double,
     val colorHex: String = MapDisplayModel.DEFAULT_SAVED_PIN_COLOR_HEX
+)
+
+data class AppUpdateInfo(
+    val latestVersion: String,
+    val releaseUrl: String
 )
 
 class MapDisplayModel(application: Application) : AndroidViewModel(application) {
@@ -147,8 +154,77 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
     )
     val isSavedLocationsHintDismissed = _isSavedLocationsHintDismissed.asStateFlow()
 
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate = _availableUpdate.asStateFlow()
+
+    private val _showUpdatePrompt = MutableStateFlow(false)
+    val showUpdatePrompt = _showUpdatePrompt.asStateFlow()
+
     init {
         preparePmtilesAssets()
+        checkForAppUpdate()
+    }
+
+    fun dismissUpdatePrompt() {
+        _showUpdatePrompt.value = false
+    }
+
+    private fun checkForAppUpdate() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(GITHUB_LATEST_RELEASE_API_URL)
+                    .header("Accept", "application/vnd.github+json")
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .build()
+                RadarHttpClient.get(getApplication()).newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use
+                    val body = response.body.string()
+                    if (body.isBlank()) return@use
+                    val json = JSONObject(body)
+                    if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
+                        return@use
+                    }
+                    val tagName = json.optString("tag_name", "").trim()
+                    val latestVersion = tagName.removePrefix("v").removePrefix("V").trim()
+                    if (!isRemoteVersionNewer(latestVersion)) {
+                        return@use
+                    }
+                    val releaseUrl = json.optString("html_url", "")
+                        .trim()
+                        .ifBlank { GITHUB_LATEST_RELEASE_PAGE_URL }
+                    _availableUpdate.value = AppUpdateInfo(
+                        latestVersion = latestVersion,
+                        releaseUrl = releaseUrl
+                    )
+                    _showUpdatePrompt.value = true
+                }
+            }
+        }
+    }
+
+    private fun parseVersionParts(raw: String): List<Int>? {
+        val cleaned = raw.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .substringBefore('-')
+            .substringBefore('+')
+            .trim()
+        if (cleaned.isEmpty()) return null
+        val parts = cleaned.split('.').map { it.toIntOrNull() ?: return null }
+        return parts.ifEmpty { null }
+    }
+
+    private fun isRemoteVersionNewer(remote: String): Boolean {
+        val remoteParts = parseVersionParts(remote) ?: return false
+        val currentParts = parseVersionParts(BuildConfig.VERSION_NAME) ?: return false
+        val maxLen = maxOf(remoteParts.size, currentParts.size)
+        for (i in 0 until maxLen) {
+            val r = remoteParts.getOrElse(i) { 0 }
+            val c = currentParts.getOrElse(i) { 0 }
+            if (r != c) return r > c
+        }
+        return false
     }
 
     private fun preparePmtilesAssets() {
@@ -525,6 +601,10 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
         private const val KEY_SIDE_TOOLBAR_SIDE = "side_toolbar_side"
         private const val KEY_SAVED_LOCATIONS_JSON = "saved_locations_json"
         private const val KEY_SAVED_LOCATIONS_HINT_DISMISSED = "saved_locations_hint_dismissed"
+        private const val GITHUB_LATEST_RELEASE_API_URL =
+            "https://api.github.com/repos/crustyoldhuman/ReadyRadar/releases/latest"
+        private const val GITHUB_LATEST_RELEASE_PAGE_URL =
+            "https://github.com/crustyoldhuman/ReadyRadar/releases/latest"
 
         const val DEFAULT_SAVED_PIN_COLOR_HEX = "#EF4444"
 

@@ -10,8 +10,12 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,9 +47,15 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -222,6 +232,8 @@ fun MapDisplay(
     val pendingSavedLocation by viewModel.pendingSavedLocation.collectAsState()
     val editingSavedLocation by viewModel.editingSavedLocation.collectAsState()
     val isSavedLocationsHintDismissed by viewModel.isSavedLocationsHintDismissed.collectAsState()
+    val availableUpdate by viewModel.availableUpdate.collectAsState()
+    val showUpdatePrompt by viewModel.showUpdatePrompt.collectAsState()
     val mapAssets by viewModel.mapAssets.collectAsState()
     val radarState by radarViewModel.uiState.collectAsState()
     var menuExpanded by remember { mutableStateOf(false) }
@@ -233,6 +245,7 @@ fun MapDisplay(
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
+    val uriHandler = LocalUriHandler.current
     var mapBearing by remember { mutableFloatStateOf(0f) }
     var mapZoom by remember { mutableFloatStateOf(4.5f) }
     var rootHeightPx by remember { mutableIntStateOf(0) }
@@ -1400,6 +1413,17 @@ fun MapDisplay(
             }
         }
 
+        val updateInfo = availableUpdate
+        if (showUpdatePrompt && updateInfo != null) {
+            UpdateAvailableDialog(
+                onDownload = {
+                    viewModel.dismissUpdatePrompt()
+                    runCatching { uriHandler.openUri(updateInfo.releaseUrl) }
+                },
+                onCancel = { viewModel.dismissUpdatePrompt() }
+            )
+        }
+
         AnimatedVisibility(
             visible = isSettingsOpen,
             enter = fadeIn(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)),
@@ -1415,6 +1439,7 @@ fun MapDisplay(
                 onSelectPastFrameCount = { radarViewModel.setPastFrameCount(it) },
                 futureFrameCount = radarState.futureFrameCount,
                 onSelectFutureFrameCount = { radarViewModel.setFutureFrameCount(it) },
+                availableUpdate = availableUpdate,
                 onBack = { isSettingsOpen = false }
             )
         }
@@ -3764,6 +3789,143 @@ private fun SaveNewLocationDialog(
 }
 
 @Composable
+private fun UpdateAvailableDialog(
+    onDownload: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = 6.dp,
+            color = RADAR_TOOLBAR_BG,
+            modifier = Modifier.width(300.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "New version available!",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                HorizontalDivider(color = Color(0x26FFFFFF))
+                Text(
+                    text = "Click \"Download\" to go directly to the download page to get the .apk installer. Otherwise, click \"Cancel\" to update later. Click the 3-dot icon to access this link again.",
+                    color = Color(0xCCFFFFFF),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .background(Color(0x26FFFFFF), RoundedCornerShape(8.dp))
+                            .clickable(onClick = onCancel),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .background(RADAR_TOOLBAR_ACTIVE_BG, RoundedCornerShape(8.dp))
+                            .border(
+                                width = 1.dp,
+                                color = Color(0x66FFFFFF),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable(onClick = onDownload),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Download",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PulsingUpdateAvailableNotice(
+    releaseUrl: String,
+    modifier: Modifier = Modifier
+) {
+    val uriHandler = LocalUriHandler.current
+    val infiniteTransition = rememberInfiniteTransition(label = "update_pulse_transition")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "update_pulse_alpha"
+    )
+    val annotatedText = buildAnnotatedString {
+        withStyle(
+            SpanStyle(
+                color = Color(0xFF4ADE80).copy(alpha = pulseAlpha),
+                fontWeight = FontWeight.Bold
+            )
+        ) {
+            append("Update available!")
+        }
+        append(" ")
+        withLink(
+            LinkAnnotation.Clickable(
+                tag = "update_download",
+                styles = TextLinkStyles(
+                    style = SpanStyle(
+                        color = Color(0xFF7DD3FC),
+                        textDecoration = TextDecoration.Underline
+                    )
+                ),
+                linkInteractionListener = {
+                    runCatching { uriHandler.openUri(releaseUrl) }
+                }
+            )
+        ) {
+            append("Click here to be taken to the download page.")
+        }
+    }
+
+    Text(
+        text = annotatedText,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+    )
+}
+
+@Composable
 private fun SettingsScreen(
     sideToolbarSide: SideToolbarSide,
     onSelectSideToolbarSide: (SideToolbarSide) -> Unit,
@@ -3771,6 +3933,7 @@ private fun SettingsScreen(
     onSelectPastFrameCount: (Int) -> Unit,
     futureFrameCount: Int,
     onSelectFutureFrameCount: (Int) -> Unit,
+    availableUpdate: AppUpdateInfo?,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -3806,7 +3969,7 @@ private fun SettingsScreen(
                     )
                 }
                 Text(
-                    text = "Settings",
+                    text = "Settings & Info",
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
@@ -3931,23 +4094,53 @@ private fun SettingsScreen(
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "ReadyRadar Information",
+                                text = "ReadyRadar v${BuildConfig.VERSION_NAME}",
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
-                            Text(
-                                text = "Version ${BuildConfig.VERSION_NAME}",
-                                color = Color(0x99FFFFFF),
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                textAlign = TextAlign.Center
-                            )
+                            if (availableUpdate != null) {
+                                PulsingUpdateAvailableNotice(releaseUrl = availableUpdate.releaseUrl)
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Project Homepage: ",
+                                    color = Color(0xCCFFFFFF),
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = "ReadyRadar on GitHub",
+                                    color = Color(0xFF7DD3FC),
+                                    fontSize = 12.sp,
+                                    textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier
+                                        .clickable {
+                                            runCatching {
+                                                uriHandler.openUri("https://github.com/crustyoldhuman/ReadyRadar")
+                                            }
+                                        }
+                                        .padding(vertical = 2.dp)
+                                )
+                            }
                         }
+
+                        Text(
+                            text = "Sources Information",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                        )
 
                         Surface(
                             shape = RoundedCornerShape(12.dp),
