@@ -61,7 +61,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -519,13 +521,18 @@ fun MapDisplay(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { coords ->
-                if (rootHeightPx != coords.size.height) rootHeightPx = coords.size.height
-            }
-    ) {
+    val overlayColors = remember(mapTheme) {
+        if (mapTheme == MapTheme.DARK) DARK_MAP_OVERLAY_COLORS else DEFAULT_MAP_OVERLAY_COLORS
+    }
+
+    CompositionLocalProvider(LocalMapOverlayColors provides overlayColors) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    if (rootHeightPx != coords.size.height) rootHeightPx = coords.size.height
+                }
+        ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = {
@@ -1084,20 +1091,20 @@ fun MapDisplay(
                 }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(top = 8.dp, start = 16.dp),
-            contentAlignment = Alignment.TopStart
-        ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .background(RADAR_REFRESH_BG, shape = RoundedCornerShape(8.dp))
-                    .clickable { isSettingsOpen = true },
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, start = 16.dp),
+                contentAlignment = Alignment.TopStart
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .background(overlayColors.refreshBg, shape = RoundedCornerShape(8.dp))
+                        .clickable { isSettingsOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
                 Icon(
                     imageVector = AppIcons.MoreVert,
                     contentDescription = "Settings",
@@ -1241,7 +1248,7 @@ fun MapDisplay(
                             editingStyleKey = null
                             viewModel.toggleMapTheme()
                         },
-                        modifier = Modifier.background(RADAR_TOOLBAR_BG, shape = RoundedCornerShape(8.dp))
+                        modifier = Modifier.background(overlayColors.toolbarBg, shape = RoundedCornerShape(8.dp))
                     ) {
                         Icon(
                             imageVector = when (mapTheme) {
@@ -1259,13 +1266,13 @@ fun MapDisplay(
                     }
                     IconButton(
                         onClick = { mapInstance?.animateCamera(CameraUpdateFactory.zoomBy(MAP_ZOOM_BUTTON_STEP)) },
-                        modifier = Modifier.background(RADAR_TOOLBAR_BG, shape = RoundedCornerShape(8.dp))
+                        modifier = Modifier.background(overlayColors.toolbarBg, shape = RoundedCornerShape(8.dp))
                     ) {
                         Text("+", color = Color.White, style = MaterialTheme.typography.titleLarge)
                     }
                     IconButton(
                         onClick = { mapInstance?.animateCamera(CameraUpdateFactory.zoomBy(-MAP_ZOOM_BUTTON_STEP)) },
-                        modifier = Modifier.background(RADAR_TOOLBAR_BG, shape = RoundedCornerShape(8.dp))
+                        modifier = Modifier.background(overlayColors.toolbarBg, shape = RoundedCornerShape(8.dp))
                     ) {
                         Text("-", color = Color.White, style = MaterialTheme.typography.titleLarge)
                     }
@@ -1283,7 +1290,7 @@ fun MapDisplay(
                             }
                         },
                         modifier = Modifier.background(
-                            if (isLocationTrackingEnabled) RADAR_TOOLBAR_ACTIVE_BG else RADAR_TOOLBAR_BG,
+                            if (isLocationTrackingEnabled) overlayColors.toolbarActiveBg else overlayColors.toolbarBg,
                             shape = RoundedCornerShape(8.dp)
                         )
                     ) {
@@ -1456,11 +1463,12 @@ fun MapDisplay(
             )
         }
 
-        if (isGplLicenseDialogVisible) {
-            GplLicenseDialog(
-                paragraphs = gplLicenseParagraphs,
-                onDismiss = { viewModel.dismissGplLicenseDialog() }
-            )
+            if (isGplLicenseDialogVisible) {
+                GplLicenseDialog(
+                    paragraphs = gplLicenseParagraphs,
+                    onDismiss = { viewModel.dismissGplLicenseDialog() }
+                )
+            }
         }
     }
 }
@@ -1536,6 +1544,38 @@ private val SIDE_TOOLBAR_VERTICAL_CLEARANCE = 12.dp
 private val RADAR_TOOLBAR_BG = Color(0xE61A1E24)
 private val RADAR_TOOLBAR_ACTIVE_BG = Color(0xE637414D)
 private val RADAR_REFRESH_BG = Color(0x731A1E24)
+
+private data class MapOverlayColors(
+    val toolbarBg: Color,
+    val toolbarActiveBg: Color,
+    val refreshBg: Color,
+    val dragHandleIdleBg: Color,
+    val cardFrontBg: Color,
+    val cardMidBg: Color,
+    val cardBackBg: Color
+)
+
+private val DEFAULT_MAP_OVERLAY_COLORS = MapOverlayColors(
+    toolbarBg = RADAR_TOOLBAR_BG,
+    toolbarActiveBg = RADAR_TOOLBAR_ACTIVE_BG,
+    refreshBg = RADAR_REFRESH_BG,
+    dragHandleIdleBg = Color(0x4D1A1E24),
+    cardFrontBg = Color(0xF01C2229),
+    cardMidBg = Color(0x8011151A),
+    cardBackBg = Color(0x520A0D11)
+)
+
+private val DARK_MAP_OVERLAY_COLORS = MapOverlayColors(
+    toolbarBg = Color(0xE62E353F),
+    toolbarActiveBg = Color(0xE6485361),
+    refreshBg = Color(0x732E353F),
+    dragHandleIdleBg = Color(0x4D2E353F),
+    cardFrontBg = Color(0xF0313944),
+    cardMidBg = Color(0x80252B33),
+    cardBackBg = Color(0x521C2128)
+)
+
+private val LocalMapOverlayColors = compositionLocalOf { DEFAULT_MAP_OVERLAY_COLORS }
 
 private val ZERO_TRANSITION = TransitionOptions(0L, 0L)
 private val HIDDEN_TIER1_SPEC = Tier1LayerSpec(visible = false, baseOpacity = 0.0f, crossfade = false, isPreload = false)
@@ -2017,11 +2057,12 @@ private fun RadarScaleToggleButton(
     onSelectLocal: () -> Unit
 ) {
     val isLocalMode = zoomProvider() >= RADAR_LOCAL_MODE_ZOOM
+    val overlayColors = LocalMapOverlayColors.current
     IconButton(
         onClick = {
             if (isLocalMode) onSelectNational() else onSelectLocal()
         },
-        modifier = Modifier.background(RADAR_TOOLBAR_BG, shape = RoundedCornerShape(8.dp))
+        modifier = Modifier.background(overlayColors.toolbarBg, shape = RoundedCornerShape(8.dp))
     ) {
         Icon(
             imageVector = if (isLocalMode) AppIcons.CitySkyline else AppIcons.UsaOutline,
@@ -2148,8 +2189,9 @@ private fun SideToolbarDragHandle(
     isDragging: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val overlayColors = LocalMapOverlayColors.current
     val bgColor by animateColorAsState(
-        targetValue = if (isDragging) RADAR_TOOLBAR_ACTIVE_BG else Color(0x4D1A1E24),
+        targetValue = if (isDragging) overlayColors.toolbarActiveBg else overlayColors.dragHandleIdleBg,
         animationSpec = tween(durationMillis = 150),
         label = "toolbar_handle_bg"
     )
@@ -2274,7 +2316,7 @@ private fun RadarControlDock(
             )
             OutlinedRadarTime(text = headerTimeText)
             if (isNationalLiveFrame) {
-                OutlinedRadarTimeSubtitle(text = "Time until next frame")
+                OutlinedRadarTimeSubtitle()
             }
         }
     }
@@ -2321,7 +2363,7 @@ private fun RadarControlDock(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 shadowElevation = 6.dp,
-                color = RADAR_TOOLBAR_BG
+                color = LocalMapOverlayColors.current.toolbarBg
             ) {
                 Box(
                     modifier = Modifier.animateContentSize(animationSpec = tween(durationMillis = 200))
@@ -2422,7 +2464,7 @@ private fun RadarLoopModeButton(
     Surface(
         shape = RoundedCornerShape(10.dp),
         shadowElevation = 6.dp,
-        color = RADAR_TOOLBAR_BG,
+        color = LocalMapOverlayColors.current.toolbarBg,
         modifier = modifier
             .widthIn(min = 60.dp)
             .clickable(onClick = onClick)
@@ -2702,9 +2744,9 @@ private fun OutlinedRadarTime(
 
 @Composable
 private fun OutlinedRadarTimeSubtitle(
-    text: String,
     modifier: Modifier = Modifier
 ) {
+    val text = "Time until next frame"
     val strokeWidthPx = with(LocalDensity.current) { 2.dp.toPx() }
     val baseStyle = TextStyle(
         fontSize = 10.sp,
@@ -2755,6 +2797,7 @@ private fun RadarSourceCardStack(
     val stackHeight = cardHeight + peekStep * (clampedSlots - 1)
     val tracker = remember(clampedSlots) { CardSlotTracker(clampedSlots) }
     tracker.sync(modeKey, items, selectedIndex)
+    val overlayColors = LocalMapOverlayColors.current
 
     Box(
         modifier = modifier
@@ -2773,9 +2816,9 @@ private fun RadarSourceCardStack(
                 val targetScale = (1f - depth * 0.07f).coerceAtLeast(0.82f)
                 val targetAlpha = if (isActive) 1f else 0f
                 val targetBgColor = when (depth) {
-                    0 -> Color(0xF01C2229)
-                    1 -> Color(0x8011151A)
-                    else -> Color(0x520A0D11)
+                    0 -> overlayColors.cardFrontBg
+                    1 -> overlayColors.cardMidBg
+                    else -> overlayColors.cardBackBg
                 }
                 val targetTextColor = when (depth) {
                     0 -> Color.White
@@ -3134,7 +3177,7 @@ private fun RadarRefreshButton(
         onClick = onClick,
         modifier = modifier
             .size(40.dp)
-            .background(RADAR_REFRESH_BG, shape = CircleShape)
+            .background(LocalMapOverlayColors.current.refreshBg, shape = CircleShape)
     ) {
         Icon(
             imageVector = AppIcons.Refresh,
@@ -3295,7 +3338,7 @@ private fun SavedLocationsButton(
                     Box(
                         modifier = Modifier
                             .heightIn(min = 32.dp)
-                            .background(RADAR_TOOLBAR_BG, shape = RoundedCornerShape(8.dp))
+                            .background(LocalMapOverlayColors.current.toolbarBg, shape = RoundedCornerShape(8.dp))
                             .clickable(enabled = !isHintDismissed, onClick = onDismissHint)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
@@ -3312,11 +3355,12 @@ private fun SavedLocationsButton(
                     }
                 }
             } else {
+                val overlayColors = LocalMapOverlayColors.current
                 Row(
                     modifier = Modifier
                         .height(32.dp)
                         .background(
-                            if (visibleState.targetState) RADAR_TOOLBAR_ACTIVE_BG else RADAR_TOOLBAR_BG,
+                            if (visibleState.targetState) overlayColors.toolbarActiveBg else overlayColors.toolbarBg,
                             shape = RoundedCornerShape(8.dp)
                         )
                         .onGloballyPositioned { coords ->
@@ -3526,10 +3570,11 @@ private fun SavedLocationsDropdownCard(
     onEditLocation: (SavedLocation) -> Unit,
     onDeleteLocation: (SavedLocation) -> Unit
 ) {
+    val overlayColors = LocalMapOverlayColors.current
     Surface(
         shape = RoundedCornerShape(12.dp),
         shadowElevation = 6.dp,
-        color = RADAR_TOOLBAR_BG,
+        color = overlayColors.toolbarBg,
         modifier = Modifier.onGloballyPositioned { coords ->
             onDropdownBoundsChanged(coords.boundsInRoot())
         }
@@ -3554,7 +3599,7 @@ private fun SavedLocationsDropdownCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isHovered) RADAR_TOOLBAR_ACTIVE_BG else Color.Transparent)
+                        .background(if (isHovered) overlayColors.toolbarActiveBg else Color.Transparent)
                         .onGloballyPositioned { coords ->
                             onItemBoundsChanged(index, coords.boundsInRoot())
                         }
@@ -3626,7 +3671,7 @@ private fun SavedLocationsDropdownCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (isEditRowHovered) RADAR_TOOLBAR_ACTIVE_BG else Color.Transparent)
+                    .background(if (isEditRowHovered) overlayColors.toolbarActiveBg else Color.Transparent)
                     .onGloballyPositioned { coords ->
                         onItemBoundsChanged(editRowIndex, coords.boundsInRoot())
                     }
@@ -3662,6 +3707,7 @@ private fun SaveNewLocationDialog(
     val selectedColor = remember(selectedColorHex) {
         Color(runCatching { selectedColorHex.toColorInt() }.getOrDefault(android.graphics.Color.RED))
     }
+    val overlayColors = LocalMapOverlayColors.current
 
     Dialog(
         onDismissRequest = onCancel,
@@ -3673,7 +3719,7 @@ private fun SaveNewLocationDialog(
         Surface(
             shape = RoundedCornerShape(12.dp),
             shadowElevation = 6.dp,
-            color = RADAR_TOOLBAR_BG,
+            color = overlayColors.toolbarBg,
             modifier = Modifier.width(280.dp)
         ) {
             Column(
@@ -3783,7 +3829,7 @@ private fun SaveNewLocationDialog(
                             .weight(1f)
                             .height(34.dp)
                             .background(
-                                color = if (canSave) RADAR_TOOLBAR_ACTIVE_BG else Color(0x1AFFFFFF),
+                                color = if (canSave) overlayColors.toolbarActiveBg else Color(0x1AFFFFFF),
                                 shape = RoundedCornerShape(8.dp)
                             )
                             .border(
@@ -3812,6 +3858,7 @@ private fun UpdateAvailableDialog(
     onDownload: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val overlayColors = LocalMapOverlayColors.current
     Dialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(
@@ -3822,7 +3869,7 @@ private fun UpdateAvailableDialog(
         Surface(
             shape = RoundedCornerShape(12.dp),
             shadowElevation = 6.dp,
-            color = RADAR_TOOLBAR_BG,
+            color = overlayColors.toolbarBg,
             modifier = Modifier.width(300.dp)
         ) {
             Column(
@@ -3867,7 +3914,7 @@ private fun UpdateAvailableDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .background(RADAR_TOOLBAR_ACTIVE_BG, RoundedCornerShape(8.dp))
+                            .background(overlayColors.toolbarActiveBg, RoundedCornerShape(8.dp))
                             .border(
                                 width = 1.dp,
                                 color = Color(0x66FFFFFF),
@@ -4582,13 +4629,14 @@ private fun RadarLegendButton(
 ) {
     val visibleState = remember { MutableTransitionState(false) }
     val popupOffsetY = with(LocalDensity.current) { 38.dp.roundToPx() }
+    val overlayColors = LocalMapOverlayColors.current
 
     Box {
         Box(
             modifier = Modifier
                 .height(32.dp)
                 .background(
-                    if (visibleState.targetState) RADAR_TOOLBAR_ACTIVE_BG else RADAR_REFRESH_BG,
+                    if (visibleState.targetState) overlayColors.toolbarActiveBg else overlayColors.refreshBg,
                     shape = RoundedCornerShape(8.dp)
                 )
                 .clickable { visibleState.targetState = !visibleState.targetState }
@@ -4669,7 +4717,7 @@ private fun RadarLegendCard(
     Surface(
         shape = RoundedCornerShape(12.dp),
         shadowElevation = 6.dp,
-        color = RADAR_TOOLBAR_BG,
+        color = LocalMapOverlayColors.current.toolbarBg,
         modifier = Modifier.width(236.dp)
     ) {
         Column(
@@ -4880,11 +4928,12 @@ private fun CompassButton(
     bearingProvider: () -> Float,
     onClick: () -> Unit
 ) {
+    val overlayColors = LocalMapOverlayColors.current
     IconButton(
         onClick = onClick,
         modifier = Modifier
             .size(60.dp) // TUNE HERE: Adjust overall circle size
-            .background(if (isCompassTrackingEnabled) RADAR_TOOLBAR_ACTIVE_BG else RADAR_TOOLBAR_BG, shape = CircleShape)
+            .background(if (isCompassTrackingEnabled) overlayColors.toolbarActiveBg else overlayColors.toolbarBg, shape = CircleShape)
     ) {
         Box(
             modifier = Modifier
