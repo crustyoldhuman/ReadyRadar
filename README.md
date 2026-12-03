@@ -102,9 +102,14 @@ For anyone checking out the code:
 
 ReadyRadar is free and open source. Check the `LICENSE` file in this repository for the legal stuff.
 
-## Other Projects by crustyoldhuman
+## Other Android Apps by crustyoldhuman
 
-If you like clean, free, no-BS tools that do their job as good as the heavy hitters, check out:
+<h3><p align=center>FeelFile Emotion Logger</h3></p>
+If you struggle with emotions in any way, try logging them every day with FeelFile. It's like FitBit, but for your emotions:
+
+  * GitHub: https://github.com/crustyoldhuman/FeelFile
+    
+<p align=center><img width="150" src="https://github.com/user-attachments/assets/608b7259-1888-465c-9c5f-b8195f1447cb" /></p>
 
 <h3><p align=center>SkyPeek</h3></p>
 A fully featured, compact, efficient, and privacy-respecting weather app that lives right in your Windows system tray.
