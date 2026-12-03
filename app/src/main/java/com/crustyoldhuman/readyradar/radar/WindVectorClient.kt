@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar.radar
 
 import com.crustyoldhuman.readyradar.RadarPrefetchTag
@@ -184,7 +186,7 @@ class WindVectorClient(private val httpClient: OkHttpClient) {
             if (!response.isSuccessful) {
                 throw IOException("Open-Meteo wind request failed with HTTP ${response.code}")
             }
-            response.body?.string().orEmpty()
+            response.body.string()
         }
         if (bodyText.isBlank()) {
             throw IOException("Empty Open-Meteo wind response")

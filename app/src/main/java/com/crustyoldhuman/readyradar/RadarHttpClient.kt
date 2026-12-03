@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar
 
 import android.content.Context
@@ -84,13 +86,12 @@ object RadarHttpClient {
                 try {
                     val response = chain.proceed(request)
                     val body = response.body
-                    val contentType = body?.contentType()
+                    val contentType = body.contentType()
                     val contentEncoding = response.header("Content-Encoding")
                     val isSupportedEncoding = contentEncoding == null ||
                             contentEncoding.equals("identity", ignoreCase = true) ||
                             contentEncoding.equals("gzip", ignoreCase = true)
                     val shouldProcessTile = response.isSuccessful &&
-                            body != null &&
                             isSupportedEncoding &&
                             contentType?.type == "image" &&
                             contentType.subtype.startsWith("png") &&

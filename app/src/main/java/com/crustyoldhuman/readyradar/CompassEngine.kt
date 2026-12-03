@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar
 
 import android.content.Context

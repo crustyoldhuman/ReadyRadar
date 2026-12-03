@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar
 
 import android.app.Application
@@ -160,6 +162,14 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
     private val _showUpdatePrompt = MutableStateFlow(false)
     val showUpdatePrompt = _showUpdatePrompt.asStateFlow()
 
+    private val _isGplLicenseDialogVisible = MutableStateFlow(false)
+    val isGplLicenseDialogVisible = _isGplLicenseDialogVisible.asStateFlow()
+
+    private val _gplLicenseParagraphs = MutableStateFlow<List<String>?>(null)
+    val gplLicenseParagraphs = _gplLicenseParagraphs.asStateFlow()
+
+    private var gplLicenseLoadStarted = false
+
     init {
         preparePmtilesAssets()
         checkForAppUpdate()
@@ -167,6 +177,31 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissUpdatePrompt() {
         _showUpdatePrompt.value = false
+    }
+
+    fun openGplLicenseDialog() {
+        _isGplLicenseDialogVisible.value = true
+        if (gplLicenseLoadStarted) return
+        gplLicenseLoadStarted = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val raw = runCatching {
+                getApplication<Application>().assets.open(GPL_LICENSE_ASSET_NAME)
+                    .bufferedReader()
+                    .use { it.readText() }
+            }.getOrNull()
+            _gplLicenseParagraphs.value = if (raw.isNullOrBlank()) {
+                listOf("Unable to load $GPL_LICENSE_ASSET_NAME.")
+            } else {
+                raw.replace("\r\n", "\n")
+                    .split(Regex("\n{2,}"))
+                    .map { it.trimEnd() }
+                    .filter { it.isNotEmpty() }
+            }
+        }
+    }
+
+    fun dismissGplLicenseDialog() {
+        _isGplLicenseDialogVisible.value = false
     }
 
     private fun checkForAppUpdate() {
@@ -605,6 +640,7 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
             "https://api.github.com/repos/crustyoldhuman/ReadyRadar/releases/latest"
         private const val GITHUB_LATEST_RELEASE_PAGE_URL =
             "https://github.com/crustyoldhuman/ReadyRadar/releases/latest"
+        private const val GPL_LICENSE_ASSET_NAME = "GPL_3.0_LICENSE.TXT"
 
         const val DEFAULT_SAVED_PIN_COLOR_HEX = "#EF4444"
 

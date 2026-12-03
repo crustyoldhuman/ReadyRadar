@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar.radar
 
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +51,7 @@ class OpenGeoWmsClient(private val httpClient: OkHttpClient) {
             val request = Request.Builder().url(url).get().build()
             val xmlBytes = httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use ByteArray(0)
-                response.body?.bytes() ?: ByteArray(0)
+                response.body.bytes()
             }
             parseCapabilitiesTimeSlots(xmlBytes)
         }.getOrDefault(emptyList())
@@ -60,7 +62,7 @@ class OpenGeoWmsClient(private val httpClient: OkHttpClient) {
             val request = Request.Builder().url(IEM_HRRR_METADATA_URL).get().build()
             val bodyText = httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use ""
-                response.body?.string().orEmpty()
+                response.body.string()
             }
             if (bodyText.isBlank()) return@runCatching null
             val rawInit = JSONObject(bodyText).optString("model_init_utc", "").trim()

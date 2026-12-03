@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar.radar
 
 import com.crustyoldhuman.readyradar.RadarPrefetchTag
@@ -98,7 +100,11 @@ class NexradS3Client(
             if (!response.isSuccessful) {
                 throw IOException("S3 GET $s3Key failed with HTTP ${response.code}")
             }
-            response.body?.bytes() ?: throw IOException("Empty response body for $s3Key")
+            val bodyBytes = response.body.bytes()
+            if (bodyBytes.isEmpty()) {
+                throw IOException("Empty response body for $s3Key")
+            }
+            bodyBytes
         }
 
         writeAtomically(cachedFile, bytes)
@@ -116,7 +122,7 @@ class NexradS3Client(
             if (!response.isSuccessful) {
                 throw IOException("S3 ListObjectsV2 ($prefix) failed with HTTP ${response.code}")
             }
-            response.body?.bytes() ?: return emptyList()
+            response.body.bytes()
         }
         return parseS3ListKeysXml(xmlBytes)
     }

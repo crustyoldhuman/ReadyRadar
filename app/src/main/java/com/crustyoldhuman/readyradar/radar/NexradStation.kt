@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar.radar
 
 import android.content.Context
@@ -51,7 +53,7 @@ object NexradStationRegistry {
             val request = Request.Builder().url(IEM_NEXRAD_GEOJSON_URL).get().build()
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use emptyList()
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string()
                 parseIemGeoJson(body)
             }
         }.getOrDefault(emptyList())

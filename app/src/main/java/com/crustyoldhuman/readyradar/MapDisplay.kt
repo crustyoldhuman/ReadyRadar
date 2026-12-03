@@ -1,3 +1,5 @@
+// Copyright (C) 2026 <Kevin Stanislawski>
+// SPDX-License-Identifier: GPL-3.0-only
 package com.crustyoldhuman.readyradar
 
 import com.crustyoldhuman.readyradar.radar.NexradColorLut
@@ -115,11 +117,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -234,6 +240,8 @@ fun MapDisplay(
     val isSavedLocationsHintDismissed by viewModel.isSavedLocationsHintDismissed.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val showUpdatePrompt by viewModel.showUpdatePrompt.collectAsState()
+    val isGplLicenseDialogVisible by viewModel.isGplLicenseDialogVisible.collectAsState()
+    val gplLicenseParagraphs by viewModel.gplLicenseParagraphs.collectAsState()
     val mapAssets by viewModel.mapAssets.collectAsState()
     val radarState by radarViewModel.uiState.collectAsState()
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1440,7 +1448,18 @@ fun MapDisplay(
                 futureFrameCount = radarState.futureFrameCount,
                 onSelectFutureFrameCount = { radarViewModel.setFutureFrameCount(it) },
                 availableUpdate = availableUpdate,
-                onBack = { isSettingsOpen = false }
+                onOpenGplLicense = { viewModel.openGplLicenseDialog() },
+                onBack = {
+                    viewModel.dismissGplLicenseDialog()
+                    isSettingsOpen = false
+                }
+            )
+        }
+
+        if (isGplLicenseDialogVisible) {
+            GplLicenseDialog(
+                paragraphs = gplLicenseParagraphs,
+                onDismiss = { viewModel.dismissGplLicenseDialog() }
             )
         }
     }
@@ -3934,6 +3953,7 @@ private fun SettingsScreen(
     futureFrameCount: Int,
     onSelectFutureFrameCount: (Int) -> Unit,
     availableUpdate: AppUpdateInfo?,
+    onOpenGplLicense: () -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -4239,7 +4259,148 @@ private fun SettingsScreen(
                                     .padding(vertical = 2.dp)
                             )
                         }
+
+                        HorizontalDivider(
+                            color = Color(0x1AFFFFFF),
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Licensed under GNU General Public License v3.0",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "View GNU GPL v3.0 License",
+                                color = Color(0xFF7DD3FC),
+                                fontSize = 12.sp,
+                                textDecoration = TextDecoration.Underline,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .clickable(onClick = onOpenGplLicense)
+                                    .padding(vertical = 4.dp)
+                            )
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GplLicenseDialog(
+    paragraphs: List<String>?,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            shadowElevation = 6.dp,
+            color = Color(0xFF1A1E24),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .fillMaxHeight(0.82f)
+                .border(0.5.dp, Color(0x26FFFFFF), RoundedCornerShape(12.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "GNU GPL v3.0 License",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = "Close License",
+                            tint = Color(0xCCFFFFFF),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = Color(0x26FFFFFF))
+
+                if (paragraphs == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Loading license...",
+                            color = Color(0x99FFFFFF),
+                            fontSize = 12.sp
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(paragraphs) { paragraph ->
+                            Text(
+                                text = paragraph,
+                                color = Color(0xD9FFFFFF),
+                                fontSize = 12.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = Color(0x26FFFFFF))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .background(RADAR_TOOLBAR_ACTIVE_BG, RoundedCornerShape(8.dp))
+                        .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Close",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
