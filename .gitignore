@@ -1,0 +1,27 @@
+*.iml
+.gradle
+local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/shelf
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+
+# Release signing & build artifacts
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# Python tool cache & downloaded live NEXRAD test binaries
+__pycache__/
+*.py[cod]
+app/src/test/resources/nexrad/

@@ -1,0 +1,1282 @@
+[
+  {
+    "icao": "KABR",
+    "s3Id": "ABR",
+    "name": "Aberdeen, SD",
+    "lat": 45.456,
+    "lon": -98.413,
+    "elevationM": 421
+  },
+  {
+    "icao": "KABX",
+    "s3Id": "ABX",
+    "name": "Albuquerque, NM",
+    "lat": 35.15,
+    "lon": -106.824,
+    "elevationM": 1813
+  },
+  {
+    "icao": "KAKQ",
+    "s3Id": "AKQ",
+    "name": "Wakefield, VA",
+    "lat": 36.984,
+    "lon": -77.008,
+    "elevationM": 77
+  },
+  {
+    "icao": "KAMA",
+    "s3Id": "AMA",
+    "name": "Amarillo, TX",
+    "lat": 35.233,
+    "lon": -101.709,
+    "elevationM": 1128
+  },
+  {
+    "icao": "KAMX",
+    "s3Id": "AMX",
+    "name": "Miami, FL",
+    "lat": 25.611,
+    "lon": -80.413,
+    "elevationM": 33
+  },
+  {
+    "icao": "KAPX",
+    "s3Id": "APX",
+    "name": "Gaylord, MI",
+    "lat": 44.906,
+    "lon": -84.72,
+    "elevationM": 475
+  },
+  {
+    "icao": "KARX",
+    "s3Id": "ARX",
+    "name": "La Crosse, WI",
+    "lat": 43.823,
+    "lon": -91.191,
+    "elevationM": 413
+  },
+  {
+    "icao": "KATX",
+    "s3Id": "ATX",
+    "name": "Seattle/Tacoma, WA",
+    "lat": 48.195,
+    "lon": -122.496,
+    "elevationM": 195
+  },
+  {
+    "icao": "KBBX",
+    "s3Id": "BBX",
+    "name": "Beale AFB, CA",
+    "lat": 39.496,
+    "lon": -121.632,
+    "elevationM": 67
+  },
+  {
+    "icao": "KBGM",
+    "s3Id": "BGM",
+    "name": "Binghamton, NY",
+    "lat": 42.2,
+    "lon": -75.985,
+    "elevationM": 519
+  },
+  {
+    "icao": "KBHX",
+    "s3Id": "BHX",
+    "name": "Eureka, CA",
+    "lat": 40.499,
+    "lon": -124.292,
+    "elevationM": 766
+  },
+  {
+    "icao": "KBIS",
+    "s3Id": "BIS",
+    "name": "Bismarck, ND",
+    "lat": 46.771,
+    "lon": -100.76,
+    "elevationM": 534
+  },
+  {
+    "icao": "KBLX",
+    "s3Id": "BLX",
+    "name": "Billings, MT",
+    "lat": 45.854,
+    "lon": -108.607,
+    "elevationM": 1128
+  },
+  {
+    "icao": "KBMX",
+    "s3Id": "BMX",
+    "name": "Birmingham, AL",
+    "lat": 33.172,
+    "lon": -86.77,
+    "elevationM": 231
+  },
+  {
+    "icao": "KBOX",
+    "s3Id": "BOX",
+    "name": "Boston, MA",
+    "lat": 41.956,
+    "lon": -71.137,
+    "elevationM": 70
+  },
+  {
+    "icao": "KBRO",
+    "s3Id": "BRO",
+    "name": "Brownsville, TX",
+    "lat": 25.916,
+    "lon": -97.419,
+    "elevationM": 26
+  },
+  {
+    "icao": "KBUF",
+    "s3Id": "BUF",
+    "name": "Buffalo, NY",
+    "lat": 42.949,
+    "lon": -78.737,
+    "elevationM": 240
+  },
+  {
+    "icao": "KBYX",
+    "s3Id": "BYX",
+    "name": "Key West, FL",
+    "lat": 24.597,
+    "lon": -81.703,
+    "elevationM": 27
+  },
+  {
+    "icao": "KCAE",
+    "s3Id": "CAE",
+    "name": "Columbia, SC",
+    "lat": 33.949,
+    "lon": -81.119,
+    "elevationM": 104
+  },
+  {
+    "icao": "KCBW",
+    "s3Id": "CBW",
+    "name": "Caribou, ME",
+    "lat": 46.039,
+    "lon": -67.806,
+    "elevationM": 261
+  },
+  {
+    "icao": "KCBX",
+    "s3Id": "CBX",
+    "name": "Boise, ID",
+    "lat": 43.49,
+    "lon": -116.236,
+    "elevationM": 966
+  },
+  {
+    "icao": "KCCX",
+    "s3Id": "CCX",
+    "name": "State College, PA",
+    "lat": 40.923,
+    "lon": -78.004,
+    "elevationM": 757
+  },
+  {
+    "icao": "KCLE",
+    "s3Id": "CLE",
+    "name": "Cleveland, OH",
+    "lat": 41.413,
+    "lon": -81.86,
+    "elevationM": 262
+  },
+  {
+    "icao": "KCLX",
+    "s3Id": "CLX",
+    "name": "Charleston, SC",
+    "lat": 32.655,
+    "lon": -81.042,
+    "elevationM": 69
+  },
+  {
+    "icao": "KCRP",
+    "s3Id": "CRP",
+    "name": "Corpus Christi, TX",
+    "lat": 27.784,
+    "lon": -97.511,
+    "elevationM": 43
+  },
+  {
+    "icao": "KCXX",
+    "s3Id": "CXX",
+    "name": "Burlington, VT",
+    "lat": 44.511,
+    "lon": -73.166,
+    "elevationM": 131
+  },
+  {
+    "icao": "KCYS",
+    "s3Id": "CYS",
+    "name": "Cheyenne, WY",
+    "lat": 41.152,
+    "lon": -104.806,
+    "elevationM": 1887
+  },
+  {
+    "icao": "KDAX",
+    "s3Id": "DAX",
+    "name": "Sacramento, CA",
+    "lat": 38.501,
+    "lon": -121.678,
+    "elevationM": 43
+  },
+  {
+    "icao": "KDDC",
+    "s3Id": "DDC",
+    "name": "Dodge City, KS",
+    "lat": 37.761,
+    "lon": -99.969,
+    "elevationM": 814
+  },
+  {
+    "icao": "KDFX",
+    "s3Id": "DFX",
+    "name": "Laughlin AFB, TX",
+    "lat": 29.273,
+    "lon": -100.28,
+    "elevationM": 364
+  },
+  {
+    "icao": "KDGX",
+    "s3Id": "DGX",
+    "name": "Jackson, MS",
+    "lat": 32.28,
+    "lon": -89.984,
+    "elevationM": 185
+  },
+  {
+    "icao": "KDIX",
+    "s3Id": "DIX",
+    "name": "Philadelphia, NJ",
+    "lat": 39.947,
+    "lon": -74.411,
+    "elevationM": 70
+  },
+  {
+    "icao": "KDLH",
+    "s3Id": "DLH",
+    "name": "Duluth, MN",
+    "lat": 46.837,
+    "lon": -92.21,
+    "elevationM": 470
+  },
+  {
+    "icao": "KDMX",
+    "s3Id": "DMX",
+    "name": "Des Moines, IA",
+    "lat": 41.731,
+    "lon": -93.723,
+    "elevationM": 333
+  },
+  {
+    "icao": "KDOX",
+    "s3Id": "DOX",
+    "name": "Dover AFB, DE",
+    "lat": 38.826,
+    "lon": -75.44,
+    "elevationM": 49
+  },
+  {
+    "icao": "KDTX",
+    "s3Id": "DTX",
+    "name": "Detroit, MI",
+    "lat": 42.7,
+    "lon": -83.472,
+    "elevationM": 370
+  },
+  {
+    "icao": "KDVN",
+    "s3Id": "DVN",
+    "name": "Quad Cities, IA",
+    "lat": 41.612,
+    "lon": -90.581,
+    "elevationM": 259
+  },
+  {
+    "icao": "KDYX",
+    "s3Id": "DYX",
+    "name": "Dyess AFB, TX",
+    "lat": 32.538,
+    "lon": -99.254,
+    "elevationM": 481
+  },
+  {
+    "icao": "KEAX",
+    "s3Id": "EAX",
+    "name": "Kansas City, MO",
+    "lat": 38.81,
+    "lon": -94.264,
+    "elevationM": 334
+  },
+  {
+    "icao": "KEMX",
+    "s3Id": "EMX",
+    "name": "Tucson, AZ",
+    "lat": 31.894,
+    "lon": -110.63,
+    "elevationM": 1621
+  },
+  {
+    "icao": "KENX",
+    "s3Id": "ENX",
+    "name": "Albany, NY",
+    "lat": 42.586,
+    "lon": -74.064,
+    "elevationM": 589
+  },
+  {
+    "icao": "KEOX",
+    "s3Id": "EOX",
+    "name": "Fort Rucker, AL",
+    "lat": 31.46,
+    "lon": -85.459,
+    "elevationM": 163
+  },
+  {
+    "icao": "KEPZ",
+    "s3Id": "EPZ",
+    "name": "El Paso, TX",
+    "lat": 31.8731,
+    "lon": -106.698,
+    "elevationM": 1247
+  },
+  {
+    "icao": "KESX",
+    "s3Id": "ESX",
+    "name": "Las Vegas, NV",
+    "lat": 35.701,
+    "lon": -114.891,
+    "elevationM": 1508
+  },
+  {
+    "icao": "KEVX",
+    "s3Id": "EVX",
+    "name": "Eglin AFB, FL",
+    "lat": 30.565,
+    "lon": -85.922,
+    "elevationM": 67
+  },
+  {
+    "icao": "KEWX",
+    "s3Id": "EWX",
+    "name": "San Antonio, TX",
+    "lat": 29.704,
+    "lon": -98.029,
+    "elevationM": 233
+  },
+  {
+    "icao": "KEYX",
+    "s3Id": "EYX",
+    "name": "Edwards AFB, CA",
+    "lat": 35.098,
+    "lon": -117.561,
+    "elevationM": 875
+  },
+  {
+    "icao": "KFCX",
+    "s3Id": "FCX",
+    "name": "Blacksburg, VA",
+    "lat": 37.024,
+    "lon": -80.274,
+    "elevationM": 903
+  },
+  {
+    "icao": "KFDR",
+    "s3Id": "FDR",
+    "name": "Frederick, OK",
+    "lat": 34.362,
+    "lon": -98.977,
+    "elevationM": 399
+  },
+  {
+    "icao": "KFDX",
+    "s3Id": "FDX",
+    "name": "Cannon AFB, NM",
+    "lat": 34.634,
+    "lon": -103.619,
+    "elevationM": 1431
+  },
+  {
+    "icao": "KFFC",
+    "s3Id": "FFC",
+    "name": "Atlanta, GA",
+    "lat": 33.363,
+    "lon": -84.566,
+    "elevationM": 296
+  },
+  {
+    "icao": "KFSD",
+    "s3Id": "FSD",
+    "name": "Sioux Falls, SD",
+    "lat": 43.588,
+    "lon": -96.729,
+    "elevationM": 455
+  },
+  {
+    "icao": "KFSX",
+    "s3Id": "FSX",
+    "name": "Flagstaff, AZ",
+    "lat": 34.574,
+    "lon": -111.198,
+    "elevationM": 2290
+  },
+  {
+    "icao": "KFTG",
+    "s3Id": "FTG",
+    "name": "Denver/Boulder, CO",
+    "lat": 39.7866,
+    "lon": -104.5459,
+    "elevationM": 1677
+  },
+  {
+    "icao": "KFWS",
+    "s3Id": "FWS",
+    "name": "Dallas/Fort Worth, TX",
+    "lat": 32.573,
+    "lon": -97.303,
+    "elevationM": 236
+  },
+  {
+    "icao": "KGGW",
+    "s3Id": "GGW",
+    "name": "Glasgow, MT",
+    "lat": 48.206,
+    "lon": -106.625,
+    "elevationM": 726
+  },
+  {
+    "icao": "KGJX",
+    "s3Id": "GJX",
+    "name": "Grand Junction, CO",
+    "lat": 39.062,
+    "lon": -108.214,
+    "elevationM": 3078
+  },
+  {
+    "icao": "KGLD",
+    "s3Id": "GLD",
+    "name": "Goodland, KS",
+    "lat": 39.367,
+    "lon": -101.7,
+    "elevationM": 1132
+  },
+  {
+    "icao": "KGRB",
+    "s3Id": "GRB",
+    "name": "Green Bay, WI",
+    "lat": 44.499,
+    "lon": -88.111,
+    "elevationM": 245
+  },
+  {
+    "icao": "KGRK",
+    "s3Id": "GRK",
+    "name": "Central Texas, TX",
+    "lat": 30.722,
+    "lon": -97.383,
+    "elevationM": 183
+  },
+  {
+    "icao": "KGRR",
+    "s3Id": "GRR",
+    "name": "Grand Rapids, MI",
+    "lat": 42.894,
+    "lon": -85.545,
+    "elevationM": 266
+  },
+  {
+    "icao": "KGSP",
+    "s3Id": "GSP",
+    "name": "Greer, SC",
+    "lat": 34.883,
+    "lon": -82.22,
+    "elevationM": 325
+  },
+  {
+    "icao": "KGWX",
+    "s3Id": "GWX",
+    "name": "Columbus AFB, MS",
+    "lat": 33.897,
+    "lon": -88.329,
+    "elevationM": 179
+  },
+  {
+    "icao": "KGYX",
+    "s3Id": "GYX",
+    "name": "Portland, ME",
+    "lat": 43.891,
+    "lon": -70.256,
+    "elevationM": 144
+  },
+  {
+    "icao": "KHDC",
+    "s3Id": "HDC",
+    "name": "Hammond, LA",
+    "lat": 30.519,
+    "lon": -90.407,
+    "elevationM": 12
+  },
+  {
+    "icao": "KHDX",
+    "s3Id": "HDX",
+    "name": "Holloman AFB, NM",
+    "lat": 33.077,
+    "lon": -106.12,
+    "elevationM": 1301
+  },
+  {
+    "icao": "KHGX",
+    "s3Id": "HGX",
+    "name": "Houston, TX",
+    "lat": 29.472,
+    "lon": -95.079,
+    "elevationM": 35
+  },
+  {
+    "icao": "KHNX",
+    "s3Id": "HNX",
+    "name": "San Joaquin Valley, CA",
+    "lat": 36.314,
+    "lon": -119.632,
+    "elevationM": 103
+  },
+  {
+    "icao": "KHPX",
+    "s3Id": "HPX",
+    "name": "Fort Campbell, KY",
+    "lat": 36.737,
+    "lon": -87.285,
+    "elevationM": 190
+  },
+  {
+    "icao": "KHTX",
+    "s3Id": "HTX",
+    "name": "Huntsville, AL",
+    "lat": 34.931,
+    "lon": -86.084,
+    "elevationM": 566
+  },
+  {
+    "icao": "KICT",
+    "s3Id": "ICT",
+    "name": "Wichita, KS",
+    "lat": 37.654,
+    "lon": -97.443,
+    "elevationM": 427
+  },
+  {
+    "icao": "KICX",
+    "s3Id": "ICX",
+    "name": "Cedar City, UT",
+    "lat": 37.591,
+    "lon": -112.862,
+    "elevationM": 3278
+  },
+  {
+    "icao": "KILN",
+    "s3Id": "ILN",
+    "name": "Wilmington, OH",
+    "lat": 39.42,
+    "lon": -83.822,
+    "elevationM": 356
+  },
+  {
+    "icao": "KILX",
+    "s3Id": "ILX",
+    "name": "Lincoln, IL",
+    "lat": 40.15,
+    "lon": -89.337,
+    "elevationM": 222
+  },
+  {
+    "icao": "KIND",
+    "s3Id": "IND",
+    "name": "Indianapolis, IN",
+    "lat": 39.708,
+    "lon": -86.28,
+    "elevationM": 270
+  },
+  {
+    "icao": "KINX",
+    "s3Id": "INX",
+    "name": "Tulsa, OK",
+    "lat": 36.175,
+    "lon": -95.564,
+    "elevationM": 228
+  },
+  {
+    "icao": "KIWA",
+    "s3Id": "IWA",
+    "name": "Phoenix, AZ",
+    "lat": 33.289,
+    "lon": -111.67,
+    "elevationM": 434
+  },
+  {
+    "icao": "KIWX",
+    "s3Id": "IWX",
+    "name": "Fort Wayne, IN",
+    "lat": 41.359,
+    "lon": -85.7,
+    "elevationM": 321
+  },
+  {
+    "icao": "KJAX",
+    "s3Id": "JAX",
+    "name": "Jacksonville, FL",
+    "lat": 30.485,
+    "lon": -81.702,
+    "elevationM": 48
+  },
+  {
+    "icao": "KJGX",
+    "s3Id": "JGX",
+    "name": "Robins AFB, GA",
+    "lat": 32.675,
+    "lon": -83.351,
+    "elevationM": 188
+  },
+  {
+    "icao": "KJKL",
+    "s3Id": "JKL",
+    "name": "Jackson, KY",
+    "lat": 37.591,
+    "lon": -83.313,
+    "elevationM": 445
+  },
+  {
+    "icao": "KKJK",
+    "s3Id": "KJK",
+    "name": "Kunsan AFB",
+    "lat": 35.924,
+    "lon": 126.622,
+    "elevationM": 24
+  },
+  {
+    "icao": "KKSG",
+    "s3Id": "KSG",
+    "name": "Camp Humphreys",
+    "lat": 37.207,
+    "lon": 127.285,
+    "elevationM": 439
+  },
+  {
+    "icao": "KLBB",
+    "s3Id": "LBB",
+    "name": "Lubbock, TX",
+    "lat": 33.654,
+    "lon": -101.814,
+    "elevationM": 1029
+  },
+  {
+    "icao": "KLCH",
+    "s3Id": "LCH",
+    "name": "Lake Charles, LA",
+    "lat": 30.125,
+    "lon": -93.216,
+    "elevationM": 41
+  },
+  {
+    "icao": "KLGX",
+    "s3Id": "LGX",
+    "name": "Langley Hill, WA",
+    "lat": 47.116,
+    "lon": -124.107,
+    "elevationM": 111
+  },
+  {
+    "icao": "KLIX",
+    "s3Id": "LIX",
+    "name": "New Orleans, LA",
+    "lat": 30.337,
+    "lon": -89.825,
+    "elevationM": 54
+  },
+  {
+    "icao": "KLNX",
+    "s3Id": "LNX",
+    "name": "North Platte, NE",
+    "lat": 41.958,
+    "lon": -100.576,
+    "elevationM": 948
+  },
+  {
+    "icao": "KLOT",
+    "s3Id": "LOT",
+    "name": "Chicago, IL",
+    "lat": 41.604,
+    "lon": -88.085,
+    "elevationM": 231
+  },
+  {
+    "icao": "KLRX",
+    "s3Id": "LRX",
+    "name": "Elko, NV",
+    "lat": 40.74,
+    "lon": -116.803,
+    "elevationM": 2101
+  },
+  {
+    "icao": "KLSX",
+    "s3Id": "LSX",
+    "name": "St. Louis, MO",
+    "lat": 38.699,
+    "lon": -90.683,
+    "elevationM": 219
+  },
+  {
+    "icao": "KLTX",
+    "s3Id": "LTX",
+    "name": "Wilmington, NC",
+    "lat": 33.989,
+    "lon": -78.429,
+    "elevationM": 44
+  },
+  {
+    "icao": "KLVX",
+    "s3Id": "LVX",
+    "name": "Louisville, KY",
+    "lat": 37.975,
+    "lon": -85.944,
+    "elevationM": 253
+  },
+  {
+    "icao": "KLWX",
+    "s3Id": "LWX",
+    "name": "Sterling, MD",
+    "lat": 38.976,
+    "lon": -77.487,
+    "elevationM": 123
+  },
+  {
+    "icao": "KLZK",
+    "s3Id": "LZK",
+    "name": "Little Rock, AR",
+    "lat": 34.836,
+    "lon": -92.262,
+    "elevationM": 197
+  },
+  {
+    "icao": "KMAF",
+    "s3Id": "MAF",
+    "name": "Midland/Odessa, TX",
+    "lat": 31.943,
+    "lon": -102.189,
+    "elevationM": 902
+  },
+  {
+    "icao": "KMAX",
+    "s3Id": "MAX",
+    "name": "Medford, OR",
+    "lat": 42.081,
+    "lon": -122.717,
+    "elevationM": 2302
+  },
+  {
+    "icao": "KMBX",
+    "s3Id": "MBX",
+    "name": "Minot AFB, ND",
+    "lat": 48.393,
+    "lon": -100.864,
+    "elevationM": 484
+  },
+  {
+    "icao": "KMHX",
+    "s3Id": "MHX",
+    "name": "Morehead City, NC",
+    "lat": 34.776,
+    "lon": -76.876,
+    "elevationM": 43
+  },
+  {
+    "icao": "KMKX",
+    "s3Id": "MKX",
+    "name": "Milwaukee/Sullivan, WI",
+    "lat": 42.9678,
+    "lon": -88.5506,
+    "elevationM": 292
+  },
+  {
+    "icao": "KMLB",
+    "s3Id": "MLB",
+    "name": "Melbourne, FL",
+    "lat": 28.113,
+    "lon": -80.654,
+    "elevationM": 35
+  },
+  {
+    "icao": "KMOB",
+    "s3Id": "MOB",
+    "name": "Mobile, AL",
+    "lat": 30.679,
+    "lon": -88.24,
+    "elevationM": 88
+  },
+  {
+    "icao": "KMPX",
+    "s3Id": "MPX",
+    "name": "Minneapolis, MN",
+    "lat": 44.849,
+    "lon": -93.565,
+    "elevationM": 335
+  },
+  {
+    "icao": "KMQT",
+    "s3Id": "MQT",
+    "name": "Marquette, MI",
+    "lat": 46.531,
+    "lon": -87.548,
+    "elevationM": 464
+  },
+  {
+    "icao": "KMRX",
+    "s3Id": "MRX",
+    "name": "Knoxville, TN",
+    "lat": 36.168,
+    "lon": -83.402,
+    "elevationM": 437
+  },
+  {
+    "icao": "KMSX",
+    "s3Id": "MSX",
+    "name": "Missoula, MT",
+    "lat": 47.041,
+    "lon": -113.986,
+    "elevationM": 2431
+  },
+  {
+    "icao": "KMTX",
+    "s3Id": "MTX",
+    "name": "Salt Lake City, UT",
+    "lat": 41.263,
+    "lon": -112.448,
+    "elevationM": 2009
+  },
+  {
+    "icao": "KMUX",
+    "s3Id": "MUX",
+    "name": "San Francisco, CA",
+    "lat": 37.155,
+    "lon": -121.898,
+    "elevationM": 1082
+  },
+  {
+    "icao": "KMVX",
+    "s3Id": "MVX",
+    "name": "Grand Forks, ND",
+    "lat": 47.528,
+    "lon": -97.325,
+    "elevationM": 329
+  },
+  {
+    "icao": "KMXX",
+    "s3Id": "MXX",
+    "name": "Maxwell AFB, AL",
+    "lat": 32.537,
+    "lon": -85.79,
+    "elevationM": 170
+  },
+  {
+    "icao": "KNKX",
+    "s3Id": "NKX",
+    "name": "San Diego, CA",
+    "lat": 32.9194,
+    "lon": -117.0418,
+    "elevationM": 278
+  },
+  {
+    "icao": "KNQA",
+    "s3Id": "NQA",
+    "name": "Memphis, TN",
+    "lat": 35.345,
+    "lon": -89.873,
+    "elevationM": 132
+  },
+  {
+    "icao": "KOAX",
+    "s3Id": "OAX",
+    "name": "Omaha, NE",
+    "lat": 41.32,
+    "lon": -96.367,
+    "elevationM": 384
+  },
+  {
+    "icao": "KODN",
+    "s3Id": "ODN",
+    "name": "Kadena AFB",
+    "lat": 26.3556,
+    "lon": 127.7678,
+    "elevationM": 40
+  },
+  {
+    "icao": "KOHX",
+    "s3Id": "OHX",
+    "name": "Nashville, TN",
+    "lat": 36.247,
+    "lon": -86.563,
+    "elevationM": 206
+  },
+  {
+    "icao": "KOKX",
+    "s3Id": "OKX",
+    "name": "Upton, NY",
+    "lat": 40.865,
+    "lon": -72.864,
+    "elevationM": 60
+  },
+  {
+    "icao": "KOTX",
+    "s3Id": "OTX",
+    "name": "Spokane, WA",
+    "lat": 47.681,
+    "lon": -117.626,
+    "elevationM": 746
+  },
+  {
+    "icao": "KPAH",
+    "s3Id": "PAH",
+    "name": "Paducah, KY",
+    "lat": 37.068,
+    "lon": -88.772,
+    "elevationM": 153
+  },
+  {
+    "icao": "KPBZ",
+    "s3Id": "PBZ",
+    "name": "Pittsburgh, PA",
+    "lat": 40.532,
+    "lon": -80.218,
+    "elevationM": 385
+  },
+  {
+    "icao": "KPDT",
+    "s3Id": "PDT",
+    "name": "Pendleton, OR",
+    "lat": 45.691,
+    "lon": -118.853,
+    "elevationM": 481
+  },
+  {
+    "icao": "KPOE",
+    "s3Id": "POE",
+    "name": "Fort Polk, LA",
+    "lat": 31.155,
+    "lon": -92.976,
+    "elevationM": 143
+  },
+  {
+    "icao": "KPUX",
+    "s3Id": "PUX",
+    "name": "Pueblo, CO",
+    "lat": 38.46,
+    "lon": -104.181,
+    "elevationM": 1634
+  },
+  {
+    "icao": "KRAX",
+    "s3Id": "RAX",
+    "name": "Raleigh/Durham, NC",
+    "lat": 35.665,
+    "lon": -78.49,
+    "elevationM": 140
+  },
+  {
+    "icao": "KRGX",
+    "s3Id": "RGX",
+    "name": "Reno, NV",
+    "lat": 39.754,
+    "lon": -119.462,
+    "elevationM": 2559
+  },
+  {
+    "icao": "KRIW",
+    "s3Id": "RIW",
+    "name": "Riverton, WY",
+    "lat": 43.066,
+    "lon": -108.477,
+    "elevationM": 1716
+  },
+  {
+    "icao": "KRLX",
+    "s3Id": "RLX",
+    "name": "Charleston, WV",
+    "lat": 38.311,
+    "lon": -81.723,
+    "elevationM": 369
+  },
+  {
+    "icao": "KRTX",
+    "s3Id": "RTX",
+    "name": "Portland, OR",
+    "lat": 45.715,
+    "lon": -122.965,
+    "elevationM": 526
+  },
+  {
+    "icao": "KSFX",
+    "s3Id": "SFX",
+    "name": "Pocatello, ID",
+    "lat": 43.106,
+    "lon": -112.686,
+    "elevationM": 1383
+  },
+  {
+    "icao": "KSGF",
+    "s3Id": "SGF",
+    "name": "Springfield, MO",
+    "lat": 37.235,
+    "lon": -93.4,
+    "elevationM": 419
+  },
+  {
+    "icao": "KSHV",
+    "s3Id": "SHV",
+    "name": "Shreveport, LA",
+    "lat": 32.451,
+    "lon": -93.841,
+    "elevationM": 117
+  },
+  {
+    "icao": "KSJT",
+    "s3Id": "SJT",
+    "name": "San Angelo, TX",
+    "lat": 31.371,
+    "lon": -100.492,
+    "elevationM": 610
+  },
+  {
+    "icao": "KSOX",
+    "s3Id": "SOX",
+    "name": "Santa Ana Mountains, CA",
+    "lat": 33.818,
+    "lon": -117.636,
+    "elevationM": 946
+  },
+  {
+    "icao": "KSRX",
+    "s3Id": "SRX",
+    "name": "Fort Smith, AR",
+    "lat": 35.29,
+    "lon": -94.362,
+    "elevationM": 224
+  },
+  {
+    "icao": "KTBW",
+    "s3Id": "TBW",
+    "name": "Tampa, FL",
+    "lat": 27.705,
+    "lon": -82.402,
+    "elevationM": 37
+  },
+  {
+    "icao": "KTFX",
+    "s3Id": "TFX",
+    "name": "Great Falls, MT",
+    "lat": 47.46,
+    "lon": -111.385,
+    "elevationM": 1159
+  },
+  {
+    "icao": "KTLH",
+    "s3Id": "TLH",
+    "name": "Tallahassee, FL",
+    "lat": 30.398,
+    "lon": -84.329,
+    "elevationM": 53
+  },
+  {
+    "icao": "KTLX",
+    "s3Id": "TLX",
+    "name": "Oklahoma City, OK",
+    "lat": 35.3334,
+    "lon": -97.2779,
+    "elevationM": 368
+  },
+  {
+    "icao": "KTWX",
+    "s3Id": "TWX",
+    "name": "Topeka, KS",
+    "lat": 38.997,
+    "lon": -96.232,
+    "elevationM": 431
+  },
+  {
+    "icao": "KTYX",
+    "s3Id": "TYX",
+    "name": "Montague, NY",
+    "lat": 43.756,
+    "lon": -75.68,
+    "elevationM": 597
+  },
+  {
+    "icao": "KUDX",
+    "s3Id": "UDX",
+    "name": "Rapid City, SD",
+    "lat": 44.125,
+    "lon": -102.83,
+    "elevationM": 973
+  },
+  {
+    "icao": "KUEX",
+    "s3Id": "UEX",
+    "name": "Hastings, NE",
+    "lat": 40.321,
+    "lon": -98.442,
+    "elevationM": 626
+  },
+  {
+    "icao": "KVAX",
+    "s3Id": "VAX",
+    "name": "Moody AFB, GA",
+    "lat": 30.89,
+    "lon": -83.002,
+    "elevationM": 100
+  },
+  {
+    "icao": "KVBX",
+    "s3Id": "VBX",
+    "name": "Vandenberg AFB, CA",
+    "lat": 34.839,
+    "lon": -120.398,
+    "elevationM": 412
+  },
+  {
+    "icao": "KVNX",
+    "s3Id": "VNX",
+    "name": "Vance AFB, OK",
+    "lat": 36.741,
+    "lon": -98.128,
+    "elevationM": 383
+  },
+  {
+    "icao": "KVTX",
+    "s3Id": "VTX",
+    "name": "Los Angeles, CA",
+    "lat": 34.412,
+    "lon": -119.179,
+    "elevationM": 855
+  },
+  {
+    "icao": "KVWX",
+    "s3Id": "VWX",
+    "name": "Evansville, IN",
+    "lat": 38.26,
+    "lon": -87.724,
+    "elevationM": 191
+  },
+  {
+    "icao": "KYUX",
+    "s3Id": "YUX",
+    "name": "Yuma, AZ",
+    "lat": 32.495,
+    "lon": -114.656,
+    "elevationM": 72
+  },
+  {
+    "icao": "PABC",
+    "s3Id": "ABC",
+    "name": "Bethel, AK",
+    "lat": 60.78,
+    "lon": -161.87,
+    "elevationM": 49
+  },
+  {
+    "icao": "PACG",
+    "s3Id": "ACG",
+    "name": "Biorka Island, AK",
+    "lat": 56.85,
+    "lon": -135.52,
+    "elevationM": 63
+  },
+  {
+    "icao": "PAEC",
+    "s3Id": "AEC",
+    "name": "Nome, AK",
+    "lat": 64.5,
+    "lon": -165.28,
+    "elevationM": 16
+  },
+  {
+    "icao": "PAHG",
+    "s3Id": "AHG",
+    "name": "Kenai, AK",
+    "lat": 60.72,
+    "lon": -151.35,
+    "elevationM": 74
+  },
+  {
+    "icao": "PAIH",
+    "s3Id": "AIH",
+    "name": "Middleton Island, AK",
+    "lat": 59.45,
+    "lon": -146.3,
+    "elevationM": 20
+  },
+  {
+    "icao": "PAKC",
+    "s3Id": "AKC",
+    "name": "King Salmon, AK",
+    "lat": 58.67,
+    "lon": -156.62,
+    "elevationM": 19
+  },
+  {
+    "icao": "PAPD",
+    "s3Id": "APD",
+    "name": "Pedro Dome, AK",
+    "lat": 65.03,
+    "lon": -147.5,
+    "elevationM": 790
+  },
+  {
+    "icao": "PGUA",
+    "s3Id": "GUA",
+    "name": "Andersen AFB, GU",
+    "lat": 13.45,
+    "lon": 144.8,
+    "elevationM": 80
+  },
+  {
+    "icao": "PHKI",
+    "s3Id": "HKI",
+    "name": "Kauai, HI",
+    "lat": 21.88,
+    "lon": -159.55,
+    "elevationM": 55
+  },
+  {
+    "icao": "PHKM",
+    "s3Id": "HKM",
+    "name": "Kohala, HI",
+    "lat": 20.12,
+    "lon": -155.77,
+    "elevationM": 1162
+  },
+  {
+    "icao": "PHMO",
+    "s3Id": "HMO",
+    "name": "Molokai, HI",
+    "lat": 21.12,
+    "lon": -157.17,
+    "elevationM": 415
+  },
+  {
+    "icao": "PHWA",
+    "s3Id": "HWA",
+    "name": "South Shore, HI",
+    "lat": 19.08,
+    "lon": -155.57,
+    "elevationM": 421
+  },
+  {
+    "icao": "TJUA",
+    "s3Id": "JUA",
+    "name": "Puerto Rico, PR",
+    "lat": 18.1,
+    "lon": -66.07,
+    "elevationM": 852
+  }
+]
