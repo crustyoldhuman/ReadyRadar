@@ -102,17 +102,17 @@ For anyone checking out the code:
 
 ReadyRadar is free and open source. Check the `LICENSE` file in this repository for the legal stuff.
 
-## Other Android Apps by crustyoldhuman
+## Other Apps by crustyoldhuman
 
 <h3><p align=center>FeelFile Emotion Logger</h3></p>
-If you struggle with emotions in any way, try logging them every day with FeelFile. It's like FitBit, but for your emotions:
+Android app. If you struggle with emotions in any way, try logging them every day with FeelFile. It's like FitBit, but for your emotions:
 
   * GitHub: https://github.com/crustyoldhuman/FeelFile
     
 <p align=center><img width="150" src="https://github.com/user-attachments/assets/608b7259-1888-465c-9c5f-b8195f1447cb" /></p>
 
 <h3><p align=center>SkyPeek</h3></p>
-A fully featured, compact, efficient, and privacy-respecting weather app that lives right in your Windows system tray.
+Windows 10/11. A fully featured, compact, efficient, and privacy-respecting weather app that lives right in your Windows system tray.
 
   * GitHub: https://github.com/crustyoldhuman/SkyPeek
   * Microsoft Store: https://apps.microsoft.com/detail/9pk6cb35bsgd
@@ -120,7 +120,7 @@ A fully featured, compact, efficient, and privacy-respecting weather app that li
 <p align=center><img height="175" src="https://github.com/user-attachments/assets/9988126a-3bcc-48c0-ad01-afd7648da16e" /></p>
 
 <h3><p align=center>ProperDim</h3></p>
-A tiny-but-mighty Windows screen brightness management and automation utility for non-DDC screens (HD TVs, janky monitors, etc.) with a scheduler, hotkeys, and custom minimum brightness.
+Windows 10/11. A tiny-but-mighty Windows screen brightness management and automation utility for non-DDC screens (HD TVs, janky monitors, etc.) with a scheduler, hotkeys, and custom minimum brightness.
 
   * GitHub: https://github.com/crustyoldhuman/ProperDim
   * Microsoft Store: https://apps.microsoft.com/detail/9p4lhj799hxm
@@ -128,7 +128,7 @@ A tiny-but-mighty Windows screen brightness management and automation utility fo
 <p align=center><img height="175" src="https://github.com/user-attachments/assets/347adefa-d289-4479-887b-3b9f50ac7bb7" /></p>
 
 <h3><p align=center>Rapt Video Player</h3></p>
-A lightweight video player for Windows and the web.
+Windows 10/11. A lightweight video player for Windows and the web.
 
   * GitHub: https://github.com/crustyoldhuman/Rapt
   * Microsoft Store: https://apps.microsoft.com/detail/9P074TF9RTJ2
