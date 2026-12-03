@@ -75,12 +75,12 @@ Tap the **Theme** button on the side toolbar to switch between
 
 ReadyRadar connects straight to free, public weather and map sources—no middleman servers, no tracking, and no API keys:
 
-* **NOAA / National Weather Service** — National composite radar.
-* **AWS Open Data (NEXRAD)** — Raw local 250 m weather radar scans.
-* **Iowa Environmental Mesonet (IEM)** — Live MRMS radar, future HRRR forecast radar, and radar tower locations.
-* **Open-Meteo** — Surface wind speed and direction data.
-* **USGS The National Map** — Public-domain satellite imagery.
-* **Natural Earth & U.S. Census Bureau** — Map shapes, roads, and city data used to build the offline map.
+* **NOAA / National Weather Service:** National composite radar.
+* **AWS Open Data (NEXRAD):** Raw local 250 m weather radar scans.
+* **Iowa Environmental Mesonet (IEM):** Live MRMS radar, future HRRR forecast radar, and radar tower locations.
+* **Open-Meteo:** Surface wind speed and direction data.
+* **USGS The National Map:** Public-domain satellite imagery.
+* **Natural Earth & U.S. Census Bureau:** Map shapes, roads, and city data used to build the offline map.
 
 ## How It's Made
 
@@ -104,23 +104,31 @@ ReadyRadar is free and open source. Check the `LICENSE` file in this repository 
 
 ## Other Projects by crustyoldhuman
 
-If you like clean, free, no-BS tools:
+If you like clean, free, no-BS tools that do their job as good as the heavy hitters, check out:
 
-* **SkyPeek,** a fully featured, compact, efficient, and privacy-respecting weather app that lives right in your Windows system tray.
+<h3><p align=center>SkyPeek</h3></p>
+A fully featured, compact, efficient, and privacy-respecting weather app that lives right in your Windows system tray.
+
   * GitHub: https://github.com/crustyoldhuman/SkyPeek
   * Microsoft Store: https://apps.microsoft.com/detail/9pk6cb35bsgd
+
 <p align=center><img height="225" src="https://github.com/user-attachments/assets/9988126a-3bcc-48c0-ad01-afd7648da16e" /></p>
 
-* **ProperDim,** a tiny-but-mighty Windows screen brightness management and automation utility for non-DDC screens (HD TVs, janky monitors, etc.) with a scheduler, hotkeys, and custom minimum brightness.
+<h3><p align=center>ProperDim</h3></p>
+A tiny-but-mighty Windows screen brightness management and automation utility for non-DDC screens (HD TVs, janky monitors, etc.) with a scheduler, hotkeys, and custom minimum brightness.
+
   * GitHub: https://github.com/crustyoldhuman/ProperDim
   * Microsoft Store: https://apps.microsoft.com/detail/9p4lhj799hxm
+
 <p align=center><img height="225" src="https://github.com/user-attachments/assets/347adefa-d289-4479-887b-3b9f50ac7bb7" /></p>
 
+<h3><p align=center>Rapt Video Player</h3></p>
+A lightweight video player for Windows and the web.
 
-* **Rapt Video Player,** a lightweight video player for Windows and the web.
   * GitHub: https://github.com/crustyoldhuman/Rapt
-  * Try in Browser: https://crustyoldhuman.github.io/Rapt/RaptVideoPlayer.html
   * Microsoft Store: https://apps.microsoft.com/detail/9P074TF9RTJ2
+  * Try in Browser: https://crustyoldhuman.github.io/Rapt/RaptVideoPlayer.html
+
 <p align=center><img height="225" src="https://github.com/user-attachments/assets/18b09cc3-1475-4b77-814c-465702004802" /></p>
 
 Created with love by crustyoldhuman.
