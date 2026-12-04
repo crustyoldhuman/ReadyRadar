@@ -92,7 +92,7 @@ For anyone checking out the code:
 
 ## Requirements & Installation
 
-* **Device:** Android phone or tablet.
+* **Device:** Android phone or tablet running Android 10 or above
 * **Permissions:**
   * **Internet:** Needed to fetch live radar, forecasts, wind, and zoomed-in satellite tiles.
   * **Location (Optional):** Only used if you want GPS centering and compass heading.
