@@ -35,8 +35,6 @@ Open ReadyRadar and it immediately plays a live national **Precipitation** loop�
 
 ## Features & Controls
 
-<p align=center><img width="220" src="https://github.com/user-attachments/assets/d3647f82-f450-4002-beb0-d11712038e49" /></p>
-
 ### National & Local Radar
 ReadyRadar automatically picks the closest weather radar tower as you pan around—no manual tower hunting required.
 
@@ -53,6 +51,8 @@ ReadyRadar automatically picks the closest weather radar tower as you pan around
 * **Loop Modes:** Switch between **Loop Past**, **Loop Future**, and **Loop All**.
 * **Custom Loop Length:** Open **Settings** (`⋮` top-left) to pick how many past frames (4–16) and future forecast frames (2–12, up to +3 hours) you want loaded.
 * **Auto Refresh:** Updates automatically every 60 seconds, or tap refresh anytime for the latest scan.
+ 
+<p align=center><img width="220" src="https://github.com/user-attachments/assets/d3647f82-f450-4002-beb0-d11712038e49" /></p>
 
 ### Map Themes
 Tap the **Theme** button on the side toolbar to switch between
