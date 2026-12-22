@@ -6,6 +6,7 @@ import com.crustyoldhuman.readyradar.radar.NexradColorLut
 import com.crustyoldhuman.readyradar.radar.NexradProduct
 import com.crustyoldhuman.readyradar.radar.RadarRegionalTile
 import com.crustyoldhuman.readyradar.radar.WindGridData
+import com.crustyoldhuman.readyradar.radar.WindVectorClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -85,6 +86,7 @@ import org.maplibre.android.style.layers.BackgroundLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.PropertyValue
 import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import androidx.core.graphics.createBitmap
@@ -130,6 +132,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import android.graphics.Matrix
@@ -207,6 +210,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.location.LocationComponentActivationOptions
+import org.maplibre.android.location.LocationComponentConstants
 import org.maplibre.android.location.LocationComponentOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -240,6 +244,7 @@ fun MapDisplay(
     val pendingSavedLocation by viewModel.pendingSavedLocation.collectAsState()
     val editingSavedLocation by viewModel.editingSavedLocation.collectAsState()
     val isSavedLocationsHintDismissed by viewModel.isSavedLocationsHintDismissed.collectAsState()
+    val showSavedLocationLabels by viewModel.showSavedLocationLabels.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val showUpdatePrompt by viewModel.showUpdatePrompt.collectAsState()
     val isGplLicenseDialogVisible by viewModel.isGplLicenseDialogVisible.collectAsState()
@@ -331,6 +336,8 @@ fun MapDisplay(
                 .locationComponentOptions(locationComponentOptions)
                 .build()
             locationComponent.activateLocationComponent(options)
+            moveBearingLayerBelowLocationDot(style)
+            locationComponent.applyStyle(locationComponentOptions)
             locationComponent.compassEngine = compassEngine
             locationComponent.setMaxAnimationFps(20)
             locationComponent.addOnCameraTrackingChangedListener(cameraTrackingListener)
@@ -473,13 +480,43 @@ fun MapDisplay(
         syncRadarLayers(style, radarState, appliedRadarCache)
     }
 
-    LaunchedEffect(savedLocations, pendingSavedLocation, editingSavedLocation, loadedStyle) {
+    val latestMapZoom by rememberUpdatedState(mapZoom)
+    val animateWindStreaks = loadedStyle != null &&
+            radarState.hasWindVectors &&
+            !isSettingsOpen &&
+            mapZoom >= RADAR_CROSSFADE_START_ZOOM
+    LaunchedEffect(loadedStyle, animateWindStreaks) {
+        val style = loadedStyle ?: return@LaunchedEffect
+        if (!animateWindStreaks) return@LaunchedEffect
+        var loopProgress = 0f
+        var lastNanos = withFrameNanos { it }
+        var lastAppliedNanos = 0L
+        while (isActive) {
+            withFrameNanos { nowNanos ->
+                val dtSec = ((nowNanos - lastNanos).coerceIn(0L, 50_000_000L)) / 1_000_000_000f
+                lastNanos = nowNanos
+                loopProgress = (loopProgress + dtSec * WIND_STREAK_LOOPS_PER_SECOND) % 1f
+                if (appliedRadarCache.windVisible &&
+                    (lastAppliedNanos == 0L || nowNanos - lastAppliedNanos >= WIND_STREAK_FRAME_INTERVAL_NANOS)
+                ) {
+                    lastAppliedNanos = nowNanos
+                    applyWindStreakAnimationPhase(style, appliedRadarCache, loopProgress, latestMapZoom)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(savedLocations, pendingSavedLocation, editingSavedLocation, showSavedLocationLabels, loadedStyle) {
         val style = loadedStyle ?: return@LaunchedEffect
         syncSavedLocationPins(
             style = style,
             savedLocations = savedLocations,
             pendingLocation = pendingSavedLocation,
             editingLocation = editingSavedLocation,
+            showLabels = showSavedLocationLabels,
+            layerColors = viewModel.layerColors.value,
+            mapTheme = viewModel.mapTheme.value,
+            labelSizes = viewModel.labelSizes.value,
             cache = appliedSavedLocationsCache
         )
     }
@@ -903,7 +940,7 @@ fun MapDisplay(
             }
         )
 
-        if (DEV_OVERLAY_CONFIG.showLayersMenu) Box(modifier = Modifier.padding(16.dp)) {
+            if (DEV_OVERLAY_CONFIG.showLayersMenu) Box(modifier = Modifier.padding(16.dp)) {
             Button(onClick = {
                 editingStyleKey = null
                 editingSizeKey = null
@@ -1114,11 +1151,13 @@ fun MapDisplay(
             }
         }
 
-        SavedLocationsButton(
-            savedLocations = savedLocations,
-            isHintDismissed = isSavedLocationsHintDismissed,
-            onDismissHint = { viewModel.dismissSavedLocationsHint() },
-            onSelectLocation = { location ->
+            SavedLocationsButton(
+                savedLocations = savedLocations,
+                isHintDismissed = isSavedLocationsHintDismissed,
+                showLabels = showSavedLocationLabels,
+                onDismissHint = { viewModel.dismissSavedLocationsHint() },
+                onToggleShowLabels = { viewModel.toggleShowSavedLocationLabels() },
+                onSelectLocation = { location ->
                 val map = mapInstance ?: return@SavedLocationsButton
                 if (isLocationTrackingEnabled) {
                     viewModel.setLocationTracking(false)
@@ -1132,13 +1171,14 @@ fun MapDisplay(
                             }
                         }
                 }
-                if (location.zoom >= RADAR_LOCAL_MODE_ZOOM) {
-                    radarViewModel.onLocalZoomRequested(location.latitude, location.longitude)
-                }
-                val targetPosition = CameraPosition.Builder(map.cameraPosition)
-                    .target(LatLng(location.latitude, location.longitude))
-                    .zoom(location.zoom.coerceIn(MAP_MIN_ZOOM, MAP_MAX_ZOOM))
-                    .build()
+                    val clampedZoom = location.zoom.coerceIn(MAP_MIN_ZOOM, MAP_MAX_ZOOM)
+                    if (clampedZoom >= RADAR_LOCAL_MODE_ZOOM) {
+                        radarViewModel.onLocalZoomRequested(location.latitude, location.longitude, clampedZoom.toFloat())
+                    }
+                    val targetPosition = CameraPosition.Builder(map.cameraPosition)
+                        .target(LatLng(location.latitude, location.longitude))
+                        .zoom(clampedZoom)
+                        .build()
                 map.animateCamera(
                     CameraUpdateFactory.newCameraPosition(targetPosition),
                     SAVED_LOCATION_CAMERA_DURATION_MS
@@ -1325,7 +1365,11 @@ fun MapDisplay(
                         onSelectLocal = {
                             mapInstance?.let { map ->
                                 map.cameraPosition.target?.let { target ->
-                                    radarViewModel.onLocalZoomRequested(target.latitude, target.longitude)
+                                    radarViewModel.onLocalZoomRequested(
+                                        target.latitude,
+                                        target.longitude,
+                                        RADAR_LOCAL_ZOOM_TARGET.toFloat()
+                                    )
                                 }
                                 map.animateCamera(CameraUpdateFactory.zoomTo(RADAR_LOCAL_ZOOM_TARGET))
                             }
@@ -1496,6 +1540,10 @@ private class AppliedRadarCache {
     var windGeoJson: String? = null
     var windVisible: Boolean = false
     var windIconsRegistered: Boolean = false
+    var windStreaksRegistered: Boolean = false
+    val windStreakLayers = arrayOfNulls<SymbolLayer>(WIND_STREAK_FRAME_COUNT)
+    val windStreakAppliedAlpha = FloatArray(WIND_STREAK_FRAME_COUNT) { -1f }
+    val windStreakAppliedZoomExpr = BooleanArray(WIND_STREAK_FRAME_COUNT)
 }
 
 private class AppliedSavedLocationsCache {
@@ -1505,9 +1553,66 @@ private class AppliedSavedLocationsCache {
 
 private const val SAVED_LOCATIONS_SOURCE_ID = "saved-locations-src"
 private const val SAVED_LOCATIONS_LAYER_ID = "saved-locations-lyr"
+private const val SAVED_LOCATION_LABEL_OFFSET_Y_EM = 0.25f
 private const val SAVED_LOCATION_CAMERA_DURATION_MS = 900
 private const val COMPASS_BEARING_TRANSITION_MS = 300L
 private const val COMPASS_LOCATION_TRANSITION_MS = 750L
+
+private fun moveBearingLayerBelowLocationDot(style: Style) {
+    val existingBearingLayer = style.getLayer(LocationComponentConstants.BEARING_LAYER) as? SymbolLayer
+        ?: return
+    val anchorLayerId = when {
+        style.getLayer(LocationComponentConstants.SHADOW_LAYER) != null -> LocationComponentConstants.SHADOW_LAYER
+        style.getLayer(LocationComponentConstants.BACKGROUND_LAYER) != null -> LocationComponentConstants.BACKGROUND_LAYER
+        style.getLayer(LocationComponentConstants.FOREGROUND_LAYER) != null -> LocationComponentConstants.FOREGROUND_LAYER
+        else -> return
+    }
+
+    val sourceId = existingBearingLayer.sourceId
+    val properties = mutableListOf<PropertyValue<*>>(
+        PropertyFactory.iconAllowOverlap(existingBearingLayer.iconAllowOverlap.value ?: true),
+        PropertyFactory.iconIgnorePlacement(existingBearingLayer.iconIgnorePlacement.value ?: true),
+        PropertyFactory.iconRotationAlignment(
+            existingBearingLayer.iconRotationAlignment.value ?: Property.ICON_ROTATION_ALIGNMENT_MAP
+        ),
+        PropertyFactory.visibility(existingBearingLayer.visibility.value ?: Property.NONE)
+    )
+
+    existingBearingLayer.iconPitchAlignment.value?.let {
+        properties.add(PropertyFactory.iconPitchAlignment(it))
+    }
+
+    val iconImageProp = existingBearingLayer.iconImage
+    val iconImageExpr = iconImageProp.expression
+    when {
+        iconImageExpr != null -> properties.add(PropertyFactory.iconImage(iconImageExpr))
+        iconImageProp.isValue && iconImageProp.value != null ->
+            properties.add(PropertyFactory.iconImage(iconImageProp.value))
+        else -> properties.add(PropertyFactory.iconImage(get("mapbox-property-bearing-icon")))
+    }
+
+    val iconRotateProp = existingBearingLayer.iconRotate
+    val iconRotateExpr = iconRotateProp.expression
+    when {
+        iconRotateExpr != null -> properties.add(PropertyFactory.iconRotate(iconRotateExpr))
+        iconRotateProp.isValue && iconRotateProp.value != null ->
+            properties.add(PropertyFactory.iconRotate(iconRotateProp.value))
+        else -> properties.add(PropertyFactory.iconRotate(get("mapbox-property-compass-bearing")))
+    }
+
+    val iconSizeProp = existingBearingLayer.iconSize
+    val iconSizeExpr = iconSizeProp.expression
+    when {
+        iconSizeExpr != null -> properties.add(PropertyFactory.iconSize(iconSizeExpr))
+        iconSizeProp.isValue && iconSizeProp.value != null ->
+            properties.add(PropertyFactory.iconSize(iconSizeProp.value))
+    }
+
+    if (!style.removeLayer(LocationComponentConstants.BEARING_LAYER)) return
+    val reorderedBearingLayer = SymbolLayer(LocationComponentConstants.BEARING_LAYER, sourceId)
+        .withProperties(*properties.toTypedArray())
+    style.addLayerBelow(reorderedBearingLayer, anchorLayerId)
+}
 
 private fun normalizeBearing(bearing: Double): Double = ((bearing % 360.0) + 360.0) % 360.0
 
@@ -1523,6 +1628,12 @@ private const val RADAR_TIER2_SOURCE_ID = "radar-t2-src"
 private const val RADAR_TIER2_LAYER_ID = "radar-t2-lyr"
 private const val RADAR_WIND_SOURCE_ID = "radar-wind-src"
 private const val RADAR_WIND_LAYER_ID = "radar-wind-lyr"
+private const val RADAR_WIND_STREAK_LAYER_PREFIX = "radar-wind-streak-lyr-"
+private const val WIND_STREAK_FRAME_COUNT = WindVectorClient.PHASE_SLOT_COUNT
+private const val WIND_STREAK_PEAK_OPACITY = 1.0f
+private const val WIND_STREAK_LOOPS_PER_SECOND = 0.68f
+private const val WIND_STREAK_FRAME_INTERVAL_NANOS = 10_000_000L
+private val ZERO_ICON_OPACITY_PROP = PropertyFactory.iconOpacity(0.0f)
 private const val RADAR_FULL_OPACITY = 1.0f
 private const val RADAR_PRELOAD_OPACITY = 0.001f
 private const val RADAR_CROSSFADE_START_ZOOM = 7.4f
@@ -1644,6 +1755,7 @@ private fun syncRadarLayers(
 
     if (hasWind) {
         ensureWindArrowImages(style, cache)
+        ensureWindStreakImages(style, cache)
         val existingWindSource = style.getSource(RADAR_WIND_SOURCE_ID) as? GeoJsonSource
         if (existingWindSource == null) {
             style.addSource(GeoJsonSource(RADAR_WIND_SOURCE_ID, windGeoJson))
@@ -1670,7 +1782,7 @@ private fun syncRadarLayers(
                             linear(),
                             zoom(),
                             stop(RADAR_CROSSFADE_START_ZOOM, 0.0f),
-                            stop(RADAR_CROSSFADE_END_ZOOM, 0.95f)
+                            stop(RADAR_CROSSFADE_END_ZOOM, 0.85f)
                         )
                     )
                 )
@@ -1679,11 +1791,12 @@ private fun syncRadarLayers(
             } else {
                 style.addLayer(windLayer)
             }
-            cache.windVisible = true
         } else if (!cache.windVisible) {
             existingWindLayer.setProperties(PropertyFactory.visibility(Property.VISIBLE))
-            cache.windVisible = true
         }
+
+        ensureWindStreakLayers(style, cache)
+        cache.windVisible = true
     } else {
         hideWindVectorLayer(style, cache)
     }
@@ -1852,6 +1965,16 @@ private fun hideTier2RadarLayer(style: Style, cache: AppliedRadarCache) {
 private fun hideWindVectorLayer(style: Style, cache: AppliedRadarCache) {
     if (cache.windVisible) {
         style.getLayer(RADAR_WIND_LAYER_ID)?.setProperties(PropertyFactory.visibility(Property.NONE))
+        for (frameIdx in 0 until WIND_STREAK_FRAME_COUNT) {
+            val layer = cache.windStreakLayers[frameIdx]
+                ?: (style.getLayer(windStreakLayerId(frameIdx)) as? SymbolLayer)
+            layer?.setProperties(
+                PropertyFactory.visibility(Property.NONE),
+                ZERO_ICON_OPACITY_PROP
+            )
+            cache.windStreakAppliedAlpha[frameIdx] = 0f
+            cache.windStreakAppliedZoomExpr[frameIdx] = false
+        }
         cache.windVisible = false
     }
 }
@@ -1885,11 +2008,27 @@ private fun ensureWindArrowImages(style: Style, cache: AppliedRadarCache) {
 private fun savedPinImageId(colorHex: String): String =
     "saved-pin-${colorHex.uppercase(Locale.US)}"
 
+private fun savedLocationLabelSize(labelSizes: Map<String, Float>): Float {
+    val cityT1Size = labelSizes["cities-labels:t1"]
+        ?: MapDisplayModel.DEFAULT_LABEL_SIZES.getValue("cities-labels:t1")
+    val stateSize = labelSizes["statenames-points:text"]
+        ?: MapDisplayModel.DEFAULT_LABEL_SIZES.getValue("statenames-points:text")
+    return if (stateSize > cityT1Size) {
+        cityT1Size + (stateSize - cityT1Size) * 0.5f
+    } else {
+        cityT1Size + 1.0f
+    }
+}
+
 private fun syncSavedLocationPins(
     style: Style,
     savedLocations: List<SavedLocation>,
     pendingLocation: PendingSavedLocation?,
     editingLocation: SavedLocation?,
+    showLabels: Boolean,
+    layerColors: Map<String, LayerColorConfig>,
+    mapTheme: MapTheme,
+    labelSizes: Map<String, Float>,
     cache: AppliedSavedLocationsCache
 ) {
     val colorHexes = HashSet<String>(savedLocations.size + 1)
@@ -1908,7 +2047,7 @@ private fun syncSavedLocationPins(
         }
     }
 
-    val geoJson = buildSavedLocationsGeoJson(savedLocations, pendingLocation, editingLocation)
+    val geoJson = buildSavedLocationsGeoJson(savedLocations, pendingLocation, editingLocation, showLabels)
     val existingSource = style.getSource(SAVED_LOCATIONS_SOURCE_ID) as? GeoJsonSource
     if (existingSource == null) {
         style.addSource(GeoJsonSource(SAVED_LOCATIONS_SOURCE_ID, geoJson))
@@ -1919,12 +2058,29 @@ private fun syncSavedLocationPins(
     }
 
     if (style.getLayer(SAVED_LOCATIONS_LAYER_ID) == null) {
+        val defaults = MapDisplayModel.defaultColorsFor(mapTheme)
+        val cityTextRgba = (layerColors["cities-labels:text"] ?: defaults.getValue("cities-labels:text")).toMapLibreRgba()
+        val cityHaloRgba = (layerColors["cities-labels:halo"] ?: defaults.getValue("cities-labels:halo")).toMapLibreRgba()
+        val cityHaloWidth = labelSizes["cities-labels:halo"]
+            ?: MapDisplayModel.DEFAULT_LABEL_SIZES.getValue("cities-labels:halo")
         val pinLayer = SymbolLayer(SAVED_LOCATIONS_LAYER_ID, SAVED_LOCATIONS_SOURCE_ID)
             .withProperties(
                 PropertyFactory.iconImage(get("icon")),
                 PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
                 PropertyFactory.iconAllowOverlap(true),
-                PropertyFactory.iconIgnorePlacement(true)
+                PropertyFactory.iconIgnorePlacement(true),
+                PropertyFactory.textField(get("name")),
+                PropertyFactory.textFont(arrayOf("Noto Sans Regular")),
+                PropertyFactory.textSize(savedLocationLabelSize(labelSizes)),
+                PropertyFactory.textColor(cityTextRgba),
+                PropertyFactory.textHaloColor(cityHaloRgba),
+                PropertyFactory.textHaloWidth(cityHaloWidth),
+                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+                PropertyFactory.textOffset(arrayOf(0f, SAVED_LOCATION_LABEL_OFFSET_Y_EM)),
+                PropertyFactory.textRotationAlignment(Property.TEXT_ROTATION_ALIGNMENT_VIEWPORT),
+                PropertyFactory.textMaxWidth(12f),
+                PropertyFactory.textOptional(true)
             )
         style.addLayer(pinLayer)
     }
@@ -1933,11 +2089,12 @@ private fun syncSavedLocationPins(
 private fun buildSavedLocationsGeoJson(
     savedLocations: List<SavedLocation>,
     pendingLocation: PendingSavedLocation?,
-    editingLocation: SavedLocation?
+    editingLocation: SavedLocation?,
+    showLabels: Boolean
 ): String {
     val features = JSONArray()
 
-    fun addPinFeature(latitude: Double, longitude: Double, colorHex: String) {
+    fun addPinFeature(latitude: Double, longitude: Double, colorHex: String, name: String) {
         val coords = JSONArray().apply {
             put(longitude)
             put(latitude)
@@ -1948,6 +2105,7 @@ private fun buildSavedLocationsGeoJson(
         }
         val properties = JSONObject().apply {
             put("icon", savedPinImageId(colorHex))
+            put("name", name)
         }
         features.put(
             JSONObject().apply {
@@ -1960,10 +2118,10 @@ private fun buildSavedLocationsGeoJson(
 
     savedLocations.forEach { loc ->
         val effectiveHex = if (editingLocation?.id == loc.id) editingLocation.colorHex else loc.colorHex
-        addPinFeature(loc.latitude, loc.longitude, effectiveHex)
+        addPinFeature(loc.latitude, loc.longitude, effectiveHex, if (showLabels) loc.name else "")
     }
     pendingLocation?.let { pending ->
-        addPinFeature(pending.latitude, pending.longitude, pending.colorHex)
+        addPinFeature(pending.latitude, pending.longitude, pending.colorHex, "")
     }
 
     return JSONObject().apply {
@@ -1994,11 +2152,14 @@ private fun createLocationPinBitmap(colorArgb: Int): android.graphics.Bitmap {
             )
         }
 
+    val luminance = 0.299f * android.graphics.Color.red(colorArgb) +
+            0.587f * android.graphics.Color.green(colorArgb) +
+            0.114f * android.graphics.Color.blue(colorArgb)
     val outlinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE
         strokeWidth = 3.5f
         strokeJoin = android.graphics.Paint.Join.ROUND
-        color = 0xCC0B1016.toInt()
+        color = if (luminance < 50f) 0xD9FFFFFF.toInt() else 0xCC0B1016.toInt()
     }
     val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.FILL
@@ -2047,6 +2208,279 @@ private fun createWindArrowBitmap(spec: WindArrowTierSpec): android.graphics.Bit
 
     canvas.drawPath(arrowPath, outlinePaint)
     canvas.drawPath(arrowPath, fillPaint)
+    return bmp
+}
+
+private data class WindStreakTierSpec(
+    val travelSpanPx: Float,
+    val streakLengthPx: Float,
+    val laneGapPx: Float,
+    val strokeWidthPx: Float,
+    val bitmapWidthPx: Int,
+    val bitmapHeightPx: Int
+)
+
+private val WIND_STREAK_TIERS = listOf(
+    WindStreakTierSpec(travelSpanPx = 68f, streakLengthPx = 28f, laneGapPx = 18f, strokeWidthPx = 4.0f, bitmapWidthPx = 44, bitmapHeightPx = 60),
+    WindStreakTierSpec(travelSpanPx = 96f, streakLengthPx = 38f, laneGapPx = 22f, strokeWidthPx = 4.7f, bitmapWidthPx = 52, bitmapHeightPx = 80),
+    WindStreakTierSpec(travelSpanPx = 124f, streakLengthPx = 48f, laneGapPx = 26f, strokeWidthPx = 5.4f, bitmapWidthPx = 60, bitmapHeightPx = 100),
+    WindStreakTierSpec(travelSpanPx = 152f, streakLengthPx = 56f, laneGapPx = 30f, strokeWidthPx = 6.1f, bitmapWidthPx = 68, bitmapHeightPx = 120),
+    WindStreakTierSpec(travelSpanPx = 176f, streakLengthPx = 60f, laneGapPx = 34f, strokeWidthPx = 6.8f, bitmapWidthPx = 74, bitmapHeightPx = 134)
+)
+
+private data class WindStreakLane(
+    val lateralMul: Float,
+    val phaseOffset: Float,
+    val lengthMul: Float,
+    val travelMul: Float,
+    val curveAmpPx: Float,
+    val alphaMul: Float
+)
+
+private val WIND_STREAK_LANES = listOf(
+    WindStreakLane(lateralMul = -0.88f, phaseOffset = 0.00f, lengthMul = 1.00f, travelMul = 1.05f, curveAmpPx = -5.0f, alphaMul = 1.00f),
+    WindStreakLane(lateralMul = +0.88f, phaseOffset = 0.50f, lengthMul = 0.94f, travelMul = 1.00f, curveAmpPx = +5.0f, alphaMul = 0.96f),
+    WindStreakLane(lateralMul = -1.72f, phaseOffset = 0.27f, lengthMul = 0.82f, travelMul = 0.92f, curveAmpPx = -3.2f, alphaMul = 0.80f),
+    WindStreakLane(lateralMul = +1.72f, phaseOffset = 0.74f, lengthMul = 0.86f, travelMul = 0.96f, curveAmpPx = +3.2f, alphaMul = 0.80f)
+)
+
+private const val WIND_STREAK_DRAW_SCALE = 0.5f
+
+private fun windStreakLayerId(frameIdx: Int): String = "$RADAR_WIND_STREAK_LAYER_PREFIX$frameIdx"
+
+private fun windStreakImageId(tierIdx: Int, frameIdx: Int): String = "wind-streak-$tierIdx-$frameIdx"
+
+private fun darkenWindStreakColor(argb: Int): Int {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(argb, hsv)
+    hsv[1] = (hsv[1] * 1.12f).coerceIn(0f, 1f)
+    hsv[2] = (hsv[2] * 0.78f).coerceIn(0f, 1f)
+    return android.graphics.Color.HSVToColor(hsv)
+}
+
+private fun ensureWindStreakImages(style: Style, cache: AppliedRadarCache) {
+    if (cache.windStreaksRegistered && style.getImage(windStreakImageId(0, 0)) != null) return
+    val batch = HashMap<String, android.graphics.Bitmap>(WIND_ARROW_TIERS.size * WIND_STREAK_FRAME_COUNT)
+    for (tierIdx in WIND_ARROW_TIERS.indices) {
+        val darkerArgb = darkenWindStreakColor(WIND_ARROW_TIERS[tierIdx].colorArgb)
+        val tierSpec = WIND_STREAK_TIERS[tierIdx]
+        for (frameIdx in 0 until WIND_STREAK_FRAME_COUNT) {
+            val id = windStreakImageId(tierIdx, frameIdx)
+            if (style.getImage(id) == null) {
+                batch[id] = createWindStreakBitmap(tierSpec, darkerArgb, frameIdx)
+            }
+        }
+    }
+    if (batch.isNotEmpty()) {
+        style.addImages(batch)
+    }
+    cache.windStreaksRegistered = true
+}
+
+private fun ensureWindStreakLayers(style: Style, cache: AppliedRadarCache) {
+    for (frameIdx in 0 until WIND_STREAK_FRAME_COUNT) {
+        val layerId = windStreakLayerId(frameIdx)
+        val existing = cache.windStreakLayers[frameIdx] ?: (style.getLayer(layerId) as? SymbolLayer)
+        if (existing == null) {
+            val frameIndexExpr = match(
+                toNumber(coalesce(get("phaseSlot"), literal(0))),
+                literal(frameIdx.toString()),
+                *Array(WIND_STREAK_FRAME_COUNT) { slot ->
+                    stop(slot, ((slot + frameIdx) % WIND_STREAK_FRAME_COUNT).toString())
+                }
+            )
+            val iconImageExpr = concat(
+                literal("wind-streak-"),
+                coalesce(get("tier"), literal("0")),
+                literal("-"),
+                frameIndexExpr
+            )
+            val streakLayer = SymbolLayer(layerId, RADAR_WIND_SOURCE_ID)
+                .withProperties(
+                    PropertyFactory.visibility(Property.VISIBLE),
+                    PropertyFactory.iconImage(iconImageExpr),
+                    PropertyFactory.iconRotate(get("bearing")),
+                    PropertyFactory.iconSize(get("scale")),
+                    PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                    PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+                    PropertyFactory.iconAllowOverlap(true),
+                    PropertyFactory.iconIgnorePlacement(true),
+                    ZERO_ICON_OPACITY_PROP
+                )
+            if (style.getLayer(RADAR_WIND_LAYER_ID) != null) {
+                style.addLayerBelow(streakLayer, RADAR_WIND_LAYER_ID)
+            } else if (style.getLayer(RADAR_WIND_ANCHOR_LAYER_ID) != null) {
+                style.addLayerBelow(streakLayer, RADAR_WIND_ANCHOR_LAYER_ID)
+            } else {
+                style.addLayer(streakLayer)
+            }
+            streakLayer.iconOpacityTransition = ZERO_TRANSITION
+            cache.windStreakLayers[frameIdx] = streakLayer
+            cache.windStreakAppliedAlpha[frameIdx] = 0f
+            cache.windStreakAppliedZoomExpr[frameIdx] = false
+        } else {
+            cache.windStreakLayers[frameIdx] = existing
+            if (!cache.windVisible) {
+                existing.setProperties(PropertyFactory.visibility(Property.VISIBLE))
+            }
+        }
+    }
+}
+
+private fun crossfadeWindStreakAlpha(weight: Float): Float {
+    val t = weight.coerceIn(0f, 1f)
+    if (t <= 0.001f) return 0f
+    return ((t / (1f - 0.685f * (1f - t))) * WIND_STREAK_PEAK_OPACITY).coerceIn(0f, WIND_STREAK_PEAK_OPACITY)
+}
+
+private fun applyWindStreakAnimationPhase(
+    style: Style,
+    cache: AppliedRadarCache,
+    loopProgress: Float,
+    currentZoom: Float
+) {
+    val scaled = loopProgress * WIND_STREAK_FRAME_COUNT
+    val idxA = scaled.toInt() % WIND_STREAK_FRAME_COUNT
+    val idxB = (idxA + 1) % WIND_STREAK_FRAME_COUNT
+    val frac = scaled - scaled.toInt().toFloat()
+    val alphaA = crossfadeWindStreakAlpha(1f - frac)
+    val alphaB = crossfadeWindStreakAlpha(frac)
+    val useZoomExpr = currentZoom < RADAR_CROSSFADE_END_ZOOM
+
+    for (k in 0 until WIND_STREAK_FRAME_COUNT) {
+        val target = when (k) {
+            idxA -> alphaA
+            idxB -> alphaB
+            else -> 0f
+        }
+        val prev = cache.windStreakAppliedAlpha[k]
+        val prevUsesZoomExpr = cache.windStreakAppliedZoomExpr[k]
+        if (abs(prev - target) < 0.005f && (target <= 0.005f || prevUsesZoomExpr == useZoomExpr)) continue
+        val layer = cache.windStreakLayers[k]
+            ?: (style.getLayer(windStreakLayerId(k)) as? SymbolLayer)?.also { cache.windStreakLayers[k] = it }
+            ?: continue
+        if (target <= 0.005f) {
+            layer.setProperties(ZERO_ICON_OPACITY_PROP)
+            cache.windStreakAppliedAlpha[k] = 0f
+            cache.windStreakAppliedZoomExpr[k] = false
+        } else if (!useZoomExpr) {
+            layer.setProperties(PropertyFactory.iconOpacity(target))
+            cache.windStreakAppliedAlpha[k] = target
+            cache.windStreakAppliedZoomExpr[k] = false
+        } else {
+            layer.setProperties(
+                PropertyFactory.iconOpacity(
+                    interpolate(
+                        linear(),
+                        zoom(),
+                        stop(RADAR_CROSSFADE_START_ZOOM, 0.0f),
+                        stop(RADAR_CROSSFADE_END_ZOOM, target)
+                    )
+                )
+            )
+            cache.windStreakAppliedAlpha[k] = target
+            cache.windStreakAppliedZoomExpr[k] = true
+        }
+    }
+}
+
+private fun createWindStreakBitmap(
+    spec: WindStreakTierSpec,
+    streakColorArgb: Int,
+    frameIdx: Int
+): android.graphics.Bitmap {
+    val bmp = createBitmap(spec.bitmapWidthPx, spec.bitmapHeightPx)
+    val defaultDensity = bmp.density
+    if (defaultDensity >= 2) {
+        bmp.density = (defaultDensity / 2f).roundToInt().coerceAtLeast(1)
+    }
+
+    val canvas = android.graphics.Canvas(bmp)
+    canvas.scale(WIND_STREAK_DRAW_SCALE, WIND_STREAK_DRAW_SCALE)
+
+    val cx = spec.bitmapWidthPx.toFloat()
+    val cy = spec.bitmapHeightPx.toFloat()
+    val baseLoopPhase = frameIdx.toFloat() / WIND_STREAK_FRAME_COUNT.toFloat()
+    val coreRgb = streakColorArgb and 0x00FFFFFF
+    val haloRgb = 0x000B1016
+    val haloExtraPx = 3.2f
+
+    val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+    val corePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+    }
+
+    for ((lateralMul, phaseOffset, lengthMul, travelMul, curveAmpPx, alphaMul) in WIND_STREAK_LANES) {
+        var phase = baseLoopPhase + phaseOffset
+        phase -= phase.toInt().toFloat()
+        if (phase < 0f) phase += 1f
+
+        val fadeIn = (phase / 0.24f).coerceIn(0f, 1f)
+        val fadeOut = ((1f - phase) / 0.28f).coerceIn(0f, 1f)
+        val smoothIn = fadeIn * fadeIn * (3f - 2f * fadeIn)
+        val smoothOut = fadeOut * fadeOut * (3f - 2f * fadeOut)
+        val streakAlpha = smoothIn * smoothOut * alphaMul
+        if (streakAlpha <= 0.01f) continue
+
+        val travelSpan = spec.travelSpanPx * travelMul
+        val streakLen = spec.streakLengthPx * lengthMul
+        val baseX = cx + spec.laneGapPx * lateralMul
+        val centerAlong = (phase - 0.5f) * travelSpan
+        val halfStreak = streakLen * 0.5f
+
+        val a0 = centerAlong - halfStreak
+        val a1 = centerAlong - halfStreak * 0.30f
+        val a2 = centerAlong + halfStreak * 0.35f
+        val a3 = centerAlong + halfStreak
+
+        val invHalfTravel = 1f / (travelSpan * 0.55f).coerceAtLeast(1f)
+        val n0 = (a0 * invHalfTravel).coerceIn(-1f, 1f)
+        val n1 = (a1 * invHalfTravel).coerceIn(-1f, 1f)
+        val n2 = (a2 * invHalfTravel).coerceIn(-1f, 1f)
+        val n3 = (a3 * invHalfTravel).coerceIn(-1f, 1f)
+
+        val b0 = (1f - n0 * n0).let { it * it }
+        val b1 = (1f - n1 * n1).let { it * it }
+        val b2 = (1f - n2 * n2).let { it * it }
+        val b3 = (1f - n3 * n3).let { it * it }
+
+        val x0 = baseX + curveAmpPx * b0
+        val x1 = baseX + curveAmpPx * b1
+        val x2 = baseX + curveAmpPx * b2
+        val x3 = baseX + curveAmpPx * b3
+
+        // Arrow points North (-Y); streak travels from tail (+Y) toward tip (-Y)
+        val y0 = cy - a0
+        val y1 = cy - a1
+        val y2 = cy - a2
+        val y3 = cy - a3
+
+        val haloBaseAlpha = streakAlpha * 0.45f
+        haloPaint.strokeWidth = spec.strokeWidthPx * 0.82f + haloExtraPx
+        haloPaint.color = haloRgb or (((haloBaseAlpha * 0.62f * 255f).roundToInt().coerceIn(0, 255)) shl 24)
+        canvas.drawLine(x1, y1, x2, y2, haloPaint)
+
+        haloPaint.strokeWidth = spec.strokeWidthPx + haloExtraPx
+        haloPaint.color = haloRgb or (((haloBaseAlpha * 255f).roundToInt().coerceIn(0, 255)) shl 24)
+        canvas.drawLine(x2, y2, x3, y3, haloPaint)
+
+        corePaint.strokeWidth = spec.strokeWidthPx * 0.52f
+        corePaint.color = coreRgb or (((streakAlpha * 0.24f * 255f).roundToInt().coerceIn(0, 255)) shl 24)
+        canvas.drawLine(x0, y0, x1, y1, corePaint)
+
+        corePaint.strokeWidth = spec.strokeWidthPx * 0.82f
+        corePaint.color = coreRgb or (((streakAlpha * 0.62f * 255f).roundToInt().coerceIn(0, 255)) shl 24)
+        canvas.drawLine(x1, y1, x2, y2, corePaint)
+
+        corePaint.strokeWidth = spec.strokeWidthPx
+        corePaint.color = coreRgb or (((streakAlpha * 255f).roundToInt().coerceIn(0, 255)) shl 24)
+        canvas.drawLine(x2, y2, x3, y3, corePaint)
+    }
+
     return bmp
 }
 
@@ -3209,7 +3643,9 @@ private fun ZoomReadout(
 private fun SavedLocationsButton(
     savedLocations: List<SavedLocation>,
     isHintDismissed: Boolean,
+    showLabels: Boolean,
     onDismissHint: () -> Unit,
+    onToggleShowLabels: () -> Unit,
     onSelectLocation: (SavedLocation) -> Unit,
     onEditLocation: (SavedLocation) -> Unit,
     onDeleteLocation: (SavedLocation) -> Unit,
@@ -3223,6 +3659,7 @@ private fun SavedLocationsButton(
     val horizontalSlopPx = with(density) { 24.dp.toPx() }
     val latestSavedLocations by rememberUpdatedState(savedLocations)
     val latestOnSelectLocation by rememberUpdatedState(onSelectLocation)
+    val latestOnToggleShowLabels by rememberUpdatedState(onToggleShowLabels)
 
     var buttonTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
     var dropdownBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
@@ -3286,7 +3723,7 @@ private fun SavedLocationsButton(
                         pointerRoot = pointer,
                         dropdownRect = container,
                         itemRects = itemBoundsInRoot,
-                        itemCount = latestSavedLocations.size + 1,
+                        itemCount = latestSavedLocations.size + 2,
                         horizontalSlopPx = horizontalSlopPx
                     )
                     if (hitIdx != hoveredIndex) {
@@ -3323,38 +3760,47 @@ private fun SavedLocationsButton(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 8.dp, start = 84.dp, end = 84.dp)
+                .padding(top = 8.dp, start = 84.dp, end = 84.dp),
+            contentAlignment = Alignment.TopCenter
         ) {
-            if (!hasSavedLocations) {
-                AnimatedVisibility(
-                    visible = !isHintDismissed,
-                    enter = fadeIn(
-                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                    ),
-                    exit = fadeOut(
-                        animationSpec = tween(durationMillis = 250, easing = FastOutLinearInEasing)
-                    )
+            AnimatedVisibility(
+                visible = !hasSavedLocations && !isHintDismissed,
+                enter = fadeIn(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                ),
+                exit = fadeOut(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutLinearInEasing)
+                )
+            ) {
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 32.dp)
+                        .background(LocalMapOverlayColors.current.toolbarBg, shape = RoundedCornerShape(8.dp))
+                        .clickable(enabled = !hasSavedLocations && !isHintDismissed, onClick = onDismissHint)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 32.dp)
-                            .background(LocalMapOverlayColors.current.toolbarBg, shape = RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isHintDismissed, onClick = onDismissHint)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Long press anywhere to save\na location & zoom level.\nTo clear this, tap here.",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 3
-                        )
-                    }
+                    Text(
+                        text = "Long press anywhere to save\na location & zoom level.\nTo clear this, tap here.",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3
+                    )
                 }
-            } else {
+            }
+
+            AnimatedVisibility(
+                visible = hasSavedLocations,
+                enter = fadeIn(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                ),
+                exit = fadeOut(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutLinearInEasing)
+                )
+            ) {
                 val overlayColors = LocalMapOverlayColors.current
                 Row(
                     modifier = Modifier
@@ -3369,6 +3815,7 @@ private fun SavedLocationsButton(
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
+                                if (latestSavedLocations.isEmpty()) return@awaitEachGesture
                                 down.consume()
                                 val startPos = down.position
                                 val touchSlop = viewConfiguration.touchSlop
@@ -3392,6 +3839,10 @@ private fun SavedLocationsButton(
                                                 when {
                                                     selectedIdx == latestSavedLocations.size -> {
                                                         isEditMode = true
+                                                        visibleState.targetState = true
+                                                    }
+                                                    selectedIdx == latestSavedLocations.size + 1 -> {
+                                                        latestOnToggleShowLabels()
                                                         visibleState.targetState = true
                                                     }
                                                     selectedIdx != null && selectedIdx in latestSavedLocations.indices -> {
@@ -3431,7 +3882,7 @@ private fun SavedLocationsButton(
                                                 pointerRoot = rootPos,
                                                 dropdownRect = dropdownBoundsInRoot,
                                                 itemRects = itemBoundsInRoot,
-                                                itemCount = latestSavedLocations.size + 1,
+                                                itemCount = latestSavedLocations.size + 2,
                                                 horizontalSlopPx = horizontalSlopPx
                                             )
                                             if (hitIdx != hoveredIndex) {
@@ -3471,7 +3922,7 @@ private fun SavedLocationsButton(
             }
         }
 
-        if (hasSavedLocations && (visibleState.currentState || visibleState.targetState)) {
+        if (visibleState.currentState || visibleState.targetState) {
             DisposableEffect(Unit) {
                 onDispose {
                     dropdownBoundsInRoot = null
@@ -3505,6 +3956,7 @@ private fun SavedLocationsButton(
                     SavedLocationsDropdownCard(
                         savedLocations = savedLocations,
                         isEditMode = isEditMode,
+                        showLabels = showLabels,
                         hoveredIndex = hoveredIndex,
                         scrollState = scrollState,
                         onDropdownBoundsChanged = { dropdownBoundsInRoot = it },
@@ -3514,6 +3966,7 @@ private fun SavedLocationsButton(
                             onSelectLocation(location)
                         },
                         onToggleEditMode = { isEditMode = !isEditMode },
+                        onToggleShowLabels = onToggleShowLabels,
                         onEditLocation = onEditLocation,
                         onDeleteLocation = onDeleteLocation
                     )
@@ -3561,16 +4014,28 @@ private fun resolveHoveredLocationIndex(
 private fun SavedLocationsDropdownCard(
     savedLocations: List<SavedLocation>,
     isEditMode: Boolean,
+    showLabels: Boolean,
     hoveredIndex: Int?,
     scrollState: ScrollState,
     onDropdownBoundsChanged: (Rect) -> Unit,
     onItemBoundsChanged: (Int, Rect) -> Unit,
     onSelectLocation: (SavedLocation) -> Unit,
     onToggleEditMode: () -> Unit,
+    onToggleShowLabels: () -> Unit,
     onEditLocation: (SavedLocation) -> Unit,
     onDeleteLocation: (SavedLocation) -> Unit
 ) {
     val overlayColors = LocalMapOverlayColors.current
+    val topIndicatorAlpha by animateFloatAsState(
+        targetValue = if (scrollState.canScrollBackward) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "saved_locations_top_scroll_indicator"
+    )
+    val bottomIndicatorAlpha by animateFloatAsState(
+        targetValue = if (scrollState.canScrollForward) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "saved_locations_bottom_scroll_indicator"
+    )
     Surface(
         shape = RoundedCornerShape(12.dp),
         shadowElevation = 6.dp,
@@ -3579,13 +4044,58 @@ private fun SavedLocationsDropdownCard(
             onDropdownBoundsChanged(coords.boundsInRoot())
         }
     ) {
-        Column(
-            modifier = Modifier
-                .width(IntrinsicSize.Max)
-                .heightIn(max = 260.dp)
-                .verticalScroll(scrollState)
-                .padding(vertical = 6.dp)
-        ) {
+        Box(modifier = Modifier.width(IntrinsicSize.Max)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        val fadeHeightPx = 28.dp.toPx().coerceAtMost(size.height * 0.35f)
+                        val topRemainingPx = scrollState.value.toFloat()
+                        if (topRemainingPx > 0.5f) {
+                            val topFadeStrength = (topRemainingPx / fadeHeightPx).coerceIn(0f, 1f)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 1f - topFadeStrength),
+                                        Color.Black
+                                    ),
+                                    startY = 0f,
+                                    endY = fadeHeightPx
+                                ),
+                                topLeft = Offset.Zero,
+                                size = androidx.compose.ui.geometry.Size(size.width, fadeHeightPx),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                        val bottomRemainingPx = (scrollState.maxValue - scrollState.value).toFloat()
+                        if (bottomRemainingPx > 0.5f) {
+                            val bottomFadeStrength = (bottomRemainingPx / fadeHeightPx).coerceIn(0f, 1f)
+                            val startY = size.height - fadeHeightPx
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black,
+                                        Color.Black.copy(alpha = 1f - bottomFadeStrength)
+                                    ),
+                                    startY = startY,
+                                    endY = size.height
+                                ),
+                                topLeft = Offset(0f, startY),
+                                size = androidx.compose.ui.geometry.Size(size.width, fadeHeightPx),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                    }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 416.dp)
+                        .verticalScroll(scrollState)
+                        .padding(vertical = 6.dp)
+                ) {
             savedLocations.forEachIndexed { index, location ->
                 val pinColor = remember(location.colorHex) {
                     Color(runCatching { location.colorHex.toColorInt() }.getOrDefault(android.graphics.Color.RED))
@@ -3666,27 +4176,99 @@ private fun SavedLocationsDropdownCard(
                 modifier = Modifier.padding(horizontal = 12.dp)
             )
 
-            val editRowIndex = savedLocations.size
-            val isEditRowHovered = hoveredIndex == editRowIndex
+                    val editRowIndex = savedLocations.size
+                    val isEditRowHovered = hoveredIndex == editRowIndex
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isEditRowHovered) overlayColors.toolbarActiveBg else Color.Transparent)
+                            .onGloballyPositioned { coords ->
+                                onItemBoundsChanged(editRowIndex, coords.boundsInRoot())
+                            }
+                            .clickable(onClick = onToggleEditMode)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                    ) {
+                        if (!isEditMode) {
+                            Icon(
+                                imageVector = AppIcons.Edit,
+                                contentDescription = null,
+                                tint = Color(0xCCFFFFFF),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = if (isEditMode) "Done Editing" else "Edit Locations",
+                            color = Color(0xCCFFFFFF),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = Color(0x26FFFFFF),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+
+            val showLabelsRowIndex = savedLocations.size + 1
+            val isShowLabelsRowHovered = hoveredIndex == showLabelsRowIndex
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(if (isEditRowHovered) overlayColors.toolbarActiveBg else Color.Transparent)
+                    .background(if (isShowLabelsRowHovered) overlayColors.toolbarActiveBg else Color.Transparent)
                     .onGloballyPositioned { coords ->
-                        onItemBoundsChanged(editRowIndex, coords.boundsInRoot())
+                        onItemBoundsChanged(showLabelsRowIndex, coords.boundsInRoot())
                     }
-                    .clickable(onClick = onToggleEditMode)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .clickable(onClick = onToggleShowLabels)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
+                Checkbox(
+                    checked = showLabels,
+                    onCheckedChange = null,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = Color.White,
+                        uncheckedColor = Color(0x99FFFFFF),
+                        checkmarkColor = Color(0xFF1A1E24)
+                    )
+                )
                 Text(
-                    text = if (isEditMode) "Done Editing" else "Edit Locations",
+                    text = "Show Labels",
                     color = Color(0xCCFFFFFF),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false
+                )
+            }
+                }
+            }
+            if (topIndicatorAlpha > 0.01f) {
+                Icon(
+                    imageVector = AppIcons.KeyboardArrowUp,
+                    contentDescription = null,
+                    tint = Color(0xCCFFFFFF),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 1.dp)
+                        .size(16.dp)
+                        .graphicsLayer { alpha = topIndicatorAlpha }
+                )
+            }
+            if (bottomIndicatorAlpha > 0.01f) {
+                Icon(
+                    imageVector = AppIcons.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Color(0xCCFFFFFF),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 1.dp)
+                        .size(16.dp)
+                        .graphicsLayer { alpha = bottomIndicatorAlpha }
                 )
             }
         }
@@ -3778,27 +4360,42 @@ private fun SaveNewLocationDialog(
                             fontWeight = FontWeight.Medium
                         )
                     }
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MapDisplayModel.SAVED_PIN_COLOR_PRESETS.forEach { hex ->
-                            val swatchColor = remember(hex) {
-                                Color(runCatching { hex.toColorInt() }.getOrDefault(android.graphics.Color.RED))
-                            }
-                            val isSelected = hex.equals(selectedColorHex, ignoreCase = true)
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .background(swatchColor, CircleShape)
-                                    .border(
-                                        width = if (isSelected) 2.5.dp else 1.dp,
-                                        color = if (isSelected) Color.White else Color(0x4DFFFFFF),
-                                        shape = CircleShape
+                        MapDisplayModel.SAVED_PIN_COLOR_PRESETS.chunked(6).forEach { rowHexes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                rowHexes.forEach { hex ->
+                                    val swatchColor = remember(hex) {
+                                        Color(runCatching { hex.toColorInt() }.getOrDefault(android.graphics.Color.RED))
+                                    }
+                                    val isSelected = hex.equals(selectedColorHex, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.border(2.dp, Color.White, CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .padding(3.dp)
+                                            .background(swatchColor, CircleShape)
+                                            .border(
+                                                width = 1.dp,
+                                                color = Color(0x4DFFFFFF),
+                                                shape = CircleShape
+                                            )
+                                            .clickable { onSelectColor(hex) }
                                     )
-                                    .clickable { onSelectColor(hex) }
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -5189,6 +5786,10 @@ private fun applyLayerGroups(
                         PropertyFactory.textHaloColor(cityLabelHaloRgba)
                     )
                 }
+                style.getLayer(SAVED_LOCATIONS_LAYER_ID)?.setProperties(
+                    PropertyFactory.textColor(cityLabelTextRgba),
+                    PropertyFactory.textHaloColor(cityLabelHaloRgba)
+                )
             }
         }
     }
@@ -5223,6 +5824,9 @@ private fun applyLabelSizeGroups(
                     PropertyFactory.textSize(sz("statenames-points:text")),
                     PropertyFactory.textHaloWidth(sz("statenames-points:halo"))
                 )
+                style.getLayer(SAVED_LOCATIONS_LAYER_ID)?.setProperties(
+                    PropertyFactory.textSize(savedLocationLabelSize(labelSizes))
+                )
             }
             "cities-labels" -> {
                 val haloWidth = sz("cities-labels:halo")
@@ -5244,6 +5848,10 @@ private fun applyLabelSizeGroups(
                 )
                 style.getLayer("cities-labels-t5")?.setProperties(
                     PropertyFactory.textSize(sz("cities-labels:t5")),
+                    PropertyFactory.textHaloWidth(haloWidth)
+                )
+                style.getLayer(SAVED_LOCATIONS_LAYER_ID)?.setProperties(
+                    PropertyFactory.textSize(savedLocationLabelSize(labelSizes)),
                     PropertyFactory.textHaloWidth(haloWidth)
                 )
             }

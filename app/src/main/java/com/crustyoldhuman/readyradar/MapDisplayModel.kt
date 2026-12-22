@@ -156,6 +156,11 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
     )
     val isSavedLocationsHintDismissed = _isSavedLocationsHintDismissed.asStateFlow()
 
+    private val _showSavedLocationLabels = MutableStateFlow(
+        savedLocationPrefs.getBoolean(KEY_SHOW_SAVED_LOCATION_LABELS, true)
+    )
+    val showSavedLocationLabels = _showSavedLocationLabels.asStateFlow()
+
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate = _availableUpdate.asStateFlow()
 
@@ -457,6 +462,12 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun toggleShowSavedLocationLabels() {
+        val next = !_showSavedLocationLabels.value
+        _showSavedLocationLabels.value = next
+        savedLocationPrefs.edit { putBoolean(KEY_SHOW_SAVED_LOCATION_LABELS, next) }
+    }
+
     private fun loadSavedLocations(): List<SavedLocation> {
         val raw = savedLocationPrefs.getString(KEY_SAVED_LOCATIONS_JSON, null) ?: return emptyList()
         return runCatching {
@@ -636,6 +647,7 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
         private const val KEY_SIDE_TOOLBAR_SIDE = "side_toolbar_side"
         private const val KEY_SAVED_LOCATIONS_JSON = "saved_locations_json"
         private const val KEY_SAVED_LOCATIONS_HINT_DISMISSED = "saved_locations_hint_dismissed"
+        private const val KEY_SHOW_SAVED_LOCATION_LABELS = "show_saved_location_labels"
         private const val GITHUB_LATEST_RELEASE_API_URL =
             "https://api.github.com/repos/crustyoldhuman/ReadyRadar/releases/latest"
         private const val GITHUB_LATEST_RELEASE_PAGE_URL =
@@ -648,11 +660,15 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
             "#EF4444",
             "#F97316",
             "#FACC15",
+            "#84CC16",
             "#22C55E",
             "#06B6D4",
             "#3B82F6",
             "#A855F7",
-            "#EC4899"
+            "#EC4899",
+            "#8B5A2B",
+            "#FFFFFF",
+            "#000000"
         )
 
         val LAYER_STYLE_DEFINITIONS: Map<String, List<StyleEntryMeta>> = linkedMapOf(

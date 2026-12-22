@@ -26,6 +26,9 @@ import com.crustyoldhuman.readyradar.radar.WindVectorClient
 import com.crustyoldhuman.readyradar.radar.WindViewportBounds
 import com.crustyoldhuman.readyradar.radar.WmsTimeSlot
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -41,7 +44,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -436,6 +441,12 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                         val stale = grid == null || (System.currentTimeMillis() - grid.fetchedAtMs) >= WIND_REFRESH_INTERVAL_MS
                         if (stale) {
                             loadWindGridForViewport(force = true)
+                        } else if (backgroundPrefetchJob?.isActive != true) {
+                            scheduleLocalBackgroundPrefetch(
+                                activeStation = null,
+                                activeProduct = NexradProduct.N0G,
+                                forceRefreshSiblings = true
+                            )
                         }
                     } else {
                         val station = state.activeStation
@@ -448,7 +459,13 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onLocalZoomRequested(centerLat: Double, centerLon: Double) {
+    fun onLocalZoomRequested(
+        centerLat: Double,
+        centerLon: Double,
+        targetZoom: Float = TIER2_LOCAL_TARGET_ZOOM
+    ) {
+        val effectiveZoom = targetZoom.coerceAtLeast(TIER2_TIMELINE_ZOOM)
+        val projectedBounds = projectBoundsForCamera(centerLat, centerLon, effectiveZoom)
         if (abs(centerLat - lastCameraLat) > 0.01 || abs(centerLon - lastCameraLon) > 0.01) {
             prevCameraLat = lastCameraLat
             prevCameraLon = lastCameraLon
@@ -460,11 +477,10 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
 
         val currentState = _uiState.value
         if (currentState.tier2Product == NexradProduct.N0G) {
-            val projectedBounds = fallbackBoundsForCamera(centerLat, centerLon, TIER2_LOCAL_TARGET_ZOOM)
             loadWindGridForViewport(
                 force = false,
                 overrideBounds = projectedBounds,
-                overrideZoom = TIER2_LOCAL_TARGET_ZOOM
+                overrideZoom = effectiveZoom
             )
             return
         }
@@ -547,7 +563,14 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (zoom < TIER2_PREFETCH_ZOOM) {
             val state = _uiState.value
-            if (state.tier2Frames.isEmpty() && state.windGeoJson == null && !state.isTier2Loading) {
+            val nearest = NexradStationRegistry.selectActiveStation(
+                centerLat = centerLat,
+                centerLon = centerLon,
+                stations = stations,
+                currentStation = state.activeStation
+            )
+            val stationDrifted = nearest != null && nearest.icao != state.activeStation?.icao
+            if ((state.tier2Frames.isEmpty() && state.windGeoJson == null && !state.isTier2Loading) || stationDrifted) {
                 schedulePrewarmForCamera(centerLat, centerLon)
             }
             return
@@ -622,15 +645,15 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         overrideZoom: Float? = null
     ) {
         val targetZoom = overrideZoom ?: lastCameraZoom
-        val bounds = overrideBounds ?: lastViewportBounds ?: fallbackBoundsForCamera(lastCameraLat, lastCameraLon, targetZoom)
+        val bounds = overrideBounds ?: lastViewportBounds ?: projectBoundsForCamera(lastCameraLat, lastCameraLon, targetZoom)
         val existing = activeWindGrid
         val ageMs = if (existing != null) System.currentTimeMillis() - existing.fetchedAtMs else Long.MAX_VALUE
-        if (!force &&
-            existing != null &&
-            ageMs < WIND_REFRESH_INTERVAL_MS &&
-            existing.bounds.contains(bounds) &&
-            abs(existing.zoom - targetZoom) < WIND_ZOOM_REFETCH_DELTA
-        ) {
+        val coversViewport = existing != null &&
+                ageMs < WIND_REFRESH_INTERVAL_MS &&
+                existing.bounds.contains(bounds)
+        val zoomMatches = existing != null && abs(existing.zoom - targetZoom) < WIND_ZOOM_REFETCH_DELTA
+
+        if (!force && coversViewport && zoomMatches) {
             val geoJson = existing.toGeoJson(_uiState.value.currentTimeMs)
             _uiState.update { state ->
                 if (state.tier2Product != NexradProduct.N0G) state
@@ -640,15 +663,24 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        val silentDensityRefinement = !force && coversViewport
         windFetchJob?.cancel()
         backgroundPrefetchJob?.cancel()
-        _uiState.update { state ->
-            if (state.tier2Product != NexradProduct.N0G) state
-            else state.copy(isTier2Loading = true)
+        if (silentDensityRefinement) {
+            val immediateGeoJson = existing.toGeoJson(_uiState.value.currentTimeMs)
+            _uiState.update { state ->
+                if (state.tier2Product != NexradProduct.N0G) state
+                else state.copy(windGeoJson = immediateGeoJson, isTier2Loading = false)
+            }
+        } else {
+            _uiState.update { state ->
+                if (state.tier2Product != NexradProduct.N0G) state
+                else state.copy(isTier2Loading = true)
+            }
         }
         windFetchJob = viewModelScope.launch {
             try {
-                val grid = windClient.fetchGrid(bounds, targetZoom, isPrefetch = false)
+                val grid = windClient.fetchGrid(bounds, targetZoom, isPrefetch = silentDensityRefinement)
                 if (_uiState.value.tier2Product != NexradProduct.N0G) return@launch
                 activeWindGrid = grid
                 val geoJson = grid.toGeoJson(_uiState.value.currentTimeMs)
@@ -657,6 +689,8 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                     else state.copy(windGeoJson = geoJson, isTier2Loading = false)
                 }
                 scheduleLocalBackgroundPrefetch(activeStation = null, activeProduct = NexradProduct.N0G)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 _uiState.update { state ->
                     if (state.tier2Product != NexradProduct.N0G) state
@@ -671,12 +705,28 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         return activeWindGrid?.toGeoJson(timestampMs)
     }
 
-    private fun fallbackBoundsForCamera(lat: Double, lon: Double, zoom: Float): WindViewportBounds {
-        val halfSpanDeg = (180.0 / (1 shl zoom.toInt().coerceIn(4, 14))).coerceIn(0.25, 4.0)
+    private fun projectBoundsForCamera(lat: Double, lon: Double, targetZoom: Float): WindViewportBounds {
+        val refBounds = lastViewportBounds
+        if (refBounds != null) {
+            val refLatSpan = (refBounds.north - refBounds.south).coerceAtLeast(0.05)
+            val refLonSpan = (refBounds.east - refBounds.west).coerceAtLeast(0.05)
+            val zoomScale = 2.0.pow((lastCameraZoom - targetZoom).toDouble())
+            val refCos = cos(Math.toRadians(lastCameraLat.coerceIn(-70.0, 70.0))).coerceAtLeast(0.25)
+            val targetCos = cos(Math.toRadians(lat.coerceIn(-70.0, 70.0))).coerceAtLeast(0.25)
+            val halfLat = (refLatSpan * zoomScale * (targetCos / refCos) * 0.5).coerceIn(0.12, 4.5)
+            val halfLon = (refLonSpan * zoomScale * 0.5).coerceIn(0.12, 4.5)
+            return WindViewportBounds(
+                south = (lat - halfLat).coerceIn(18.0, 71.5),
+                west = (lon - halfLon).coerceIn(-179.9, -65.0),
+                north = (lat + halfLat).coerceIn(18.5, 72.0),
+                east = (lon + halfLon).coerceIn(-179.5, -64.5)
+            )
+        }
+        val halfSpanDeg = (180.0 / 2.0.pow(targetZoom.toDouble().coerceIn(4.0, 14.0))).coerceIn(0.15, 4.0)
         return WindViewportBounds(
-            south = (lat - halfSpanDeg).coerceIn(18.0, 71.5),
+            south = (lat - halfSpanDeg * 1.35).coerceIn(18.0, 71.5),
             west = (lon - halfSpanDeg).coerceIn(-179.9, -65.0),
-            north = (lat + halfSpanDeg).coerceIn(18.5, 72.0),
+            north = (lat + halfSpanDeg * 1.35).coerceIn(18.5, 72.0),
             east = (lon + halfSpanDeg).coerceIn(-179.5, -64.5)
         )
     }
@@ -695,16 +745,68 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
             emptyMap()
         }
 
-        _uiState.update { state ->
-            state.copy(
-                activeStation = station,
-                tier2Frames = if (incremental && state.activeStation?.icao == station.icao) state.tier2Frames else emptyList(),
-                isTier2Loading = true
-            )
-        }
-
         val targetFrameCount = _uiState.value.pastFrameCount
         val lookbackHours = maxOf(2, (targetFrameCount / 4) + 1)
+
+        val cachedKeys = if (!forceRefresh) {
+            s3Client.peekCachedScanKeys(
+                s3Id = station.s3Id,
+                product = product,
+                frameCount = targetFrameCount,
+                maxHoursLookback = lookbackHours
+            )
+        } else {
+            null
+        }
+        val cachedMaskKeys = if (!forceRefresh && cachedKeys != null && product == NexradProduct.N0C) {
+            s3Client.peekCachedScanKeys(
+                s3Id = station.s3Id,
+                product = NexradProduct.N0B,
+                frameCount = targetFrameCount + 2,
+                maxHoursLookback = lookbackHours
+            )
+        } else {
+            emptyList()
+        }
+
+        val initialCachedFrames = if (!cachedKeys.isNullOrEmpty() && (product != NexradProduct.N0C || cachedMaskKeys != null)) {
+            val maskList = cachedMaskKeys.orEmpty()
+            val maskKeyTimes = maskList.mapNotNull { key -> parseS3KeyTimestampMs(key)?.let { key to it } }
+            cachedKeys.mapNotNull { key ->
+                val maskKey = matchMaskKey(key, maskList, maskKeyTimes)
+                existingByKey[key] ?: renderedFrameCache.get(renderCacheKey(key, maskKey))
+            }.sortedBy { it.timestampMs }
+        } else {
+            emptyList()
+        }
+
+        val fullCacheHit = !cachedKeys.isNullOrEmpty() && initialCachedFrames.size == cachedKeys.size
+
+        if (fullCacheHit) {
+            _uiState.update { state ->
+                if (state.tier2Product != product) state
+                else state.copy(activeStation = station)
+            }
+            publishTier2Frames(station.icao, product, initialCachedFrames, stillLoading = false)
+            scheduleLocalBackgroundPrefetch(station, product)
+            return
+        }
+
+        if (initialCachedFrames.isNotEmpty()) {
+            _uiState.update { state ->
+                if (state.tier2Product != product) state
+                else state.copy(activeStation = station)
+            }
+            publishTier2Frames(station.icao, product, initialCachedFrames, stillLoading = true)
+        } else {
+            _uiState.update { state ->
+                state.copy(
+                    activeStation = station,
+                    tier2Frames = if (incremental && state.activeStation?.icao == station.icao) state.tier2Frames else emptyList(),
+                    isTier2Loading = true
+                )
+            }
+        }
 
         tier2FetchJob = viewModelScope.launch {
             try {
@@ -721,7 +823,7 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val maskDeferred = if (product == NexradProduct.N0C) {
                         async {
-                            runCatching {
+                            try {
                                 s3Client.listLatestScanKeys(
                                     s3Id = station.s3Id,
                                     product = NexradProduct.N0B,
@@ -730,7 +832,11 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                                     isPrefetch = false,
                                     forceRefresh = forceRefresh
                                 )
-                            }.getOrDefault(emptyList())
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                         }
                     } else {
                         null
@@ -771,31 +877,52 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val remainingKeys = keys.dropLast(1)
+                    .asReversed()
                     .filter { it !in mergedByKey }
                     .sortedByDescending { s3Client.isCachedOnDisk(it) }
-                val fetchedRemaining = if (remainingKeys.isNotEmpty()) {
+                if (remainingKeys.isNotEmpty()) {
                     val concurrency = Semaphore(TIER2_FETCH_CONCURRENCY)
+                    val mergeMutex = Mutex()
+                    var lastPublishedCount = mergedByKey.size
                     coroutineScope {
                         remainingKeys.map { key ->
                             async {
-                                concurrency.withPermit {
+                                val frame = concurrency.withPermit {
                                     fetchAndRenderScan(
                                         s3Key = key,
                                         maskKey = matchMaskKey(key, maskKeys, maskKeyTimes),
                                         isPrefetch = false
                                     )
                                 }
+                                if (frame != null) {
+                                    val progressiveSnapshot = mergeMutex.withLock {
+                                        mergedByKey[frame.s3Key] = frame
+                                        val count = mergedByKey.size
+                                        val shouldPublish = count < keys.size && (
+                                                (lastPublishedCount < 2 && count >= 2) ||
+                                                        (count - lastPublishedCount >= TIER2_PROGRESSIVE_PUBLISH_STEP)
+                                                )
+                                        if (shouldPublish) {
+                                            lastPublishedCount = count
+                                            mergedByKey.values.sortedBy { it.timestampMs }
+                                        } else {
+                                            null
+                                        }
+                                    }
+                                    if (progressiveSnapshot != null) {
+                                        publishTier2Frames(station.icao, product, progressiveSnapshot, stillLoading = true)
+                                    }
+                                }
                             }
-                        }.awaitAll().filterNotNull()
+                        }.awaitAll()
                     }
-                } else {
-                    emptyList()
                 }
 
-                fetchedRemaining.forEach { mergedByKey[it.s3Key] = it }
                 val finalFrames = mergedByKey.values.sortedBy { it.timestampMs }
                 publishTier2Frames(station.icao, product, finalFrames, stillLoading = false)
                 scheduleLocalBackgroundPrefetch(station, product)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 _uiState.update { state ->
                     if (state.activeStation?.icao != station.icao || state.tier2Product != product) state
@@ -805,30 +932,121 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun computePrefetchRenderCount(
+        activeProduct: NexradProduct,
+        activeFrameCount: Int,
+        targetFrameCount: Int,
+        isNeighbor: Boolean
+    ): Int {
+        val maxCacheFrames = (renderedFrameCache.maxSize() / ESTIMATED_RENDERED_FRAME_KB).coerceAtLeast(1)
+        if (isNeighbor) {
+            return if (maxCacheFrames - activeFrameCount >= 2) 1 else 0
+        }
+        if (activeProduct == NexradProduct.N0G) {
+            return ((maxCacheFrames - 1) / 2).coerceIn(MIN_SIBLING_PREFETCH_RENDER_COUNT, targetFrameCount)
+        }
+        val freeSlots = (maxCacheFrames - activeFrameCount - 1).coerceAtLeast(0)
+        return freeSlots.coerceIn(MIN_SIBLING_PREFETCH_RENDER_COUNT, targetFrameCount)
+    }
+
     private fun schedulePrewarmForCamera(centerLat: Double, centerLon: Double) {
         backgroundPrefetchJob?.cancel()
-        val targetProduct = _uiState.value.tier2Product
+        val state = _uiState.value
+        val targetProduct = state.tier2Product
+        val targetFrameCount = state.pastFrameCount
+        val projectedBounds = projectBoundsForCamera(centerLat, centerLon, TIER2_LOCAL_TARGET_ZOOM)
+        val stationList = stations
+        val currentStation = state.activeStation
+        val maxCacheFrames = (renderedFrameCache.maxSize() / ESTIMATED_RENDERED_FRAME_KB).coerceAtLeast(1)
+        val perProductRenderCount = (maxCacheFrames / 2).coerceIn(MIN_SIBLING_PREFETCH_RENDER_COUNT, targetFrameCount)
+
         backgroundPrefetchJob = viewModelScope.launch {
             delay(PREWARM_SETTLE_DELAY)
             yieldIfForegroundBusy()
-            if (targetProduct == NexradProduct.N0G) {
-                val projectedBounds = fallbackBoundsForCamera(centerLat, centerLon, TIER2_TIMELINE_ZOOM)
-                prefetchWindForBounds(projectedBounds, TIER2_TIMELINE_ZOOM)
-            } else {
-                val station = NexradStationRegistry.selectActiveStation(
-                    centerLat = centerLat,
-                    centerLon = centerLon,
-                    stations = stations,
-                    currentStation = _uiState.value.activeStation
-                ) ?: return@launch
-                prefetchStationProduct(station, targetProduct, diskScanCount = PREFETCH_SCAN_COUNT, renderNewest = true)
+            val station = NexradStationRegistry.selectActiveStation(
+                centerLat = centerLat,
+                centerLon = centerLon,
+                stations = stationList,
+                currentStation = currentStation
+            )
+
+            // Prioritize currently selected local product, then prewarm all remaining local view types
+            when (targetProduct) {
+                NexradProduct.N0G -> {
+                    prefetchWindForBounds(projectedBounds, TIER2_LOCAL_TARGET_ZOOM)
+                    yieldIfForegroundBusy()
+                    if (station != null) {
+                        prefetchStationProduct(
+                            station = station,
+                            product = NexradProduct.N0B,
+                            diskScanCount = targetFrameCount,
+                            renderCount = perProductRenderCount
+                        )
+                        yieldIfForegroundBusy()
+                        prefetchStationProduct(
+                            station = station,
+                            product = NexradProduct.N0C,
+                            diskScanCount = targetFrameCount,
+                            renderCount = perProductRenderCount
+                        )
+                    }
+                }
+                NexradProduct.N0B -> {
+                    if (station != null) {
+                        prefetchStationProduct(
+                            station = station,
+                            product = NexradProduct.N0B,
+                            diskScanCount = targetFrameCount,
+                            renderCount = perProductRenderCount
+                        )
+                    }
+                    yieldIfForegroundBusy()
+                    coroutineScope {
+                        launch { prefetchWindForBounds(projectedBounds, TIER2_LOCAL_TARGET_ZOOM) }
+                        if (station != null) {
+                            launch {
+                                prefetchStationProduct(
+                                    station = station,
+                                    product = NexradProduct.N0C,
+                                    diskScanCount = targetFrameCount,
+                                    renderCount = perProductRenderCount
+                                )
+                            }
+                        }
+                    }
+                }
+                NexradProduct.N0C -> {
+                    if (station != null) {
+                        prefetchStationProduct(
+                            station = station,
+                            product = NexradProduct.N0C,
+                            diskScanCount = targetFrameCount,
+                            renderCount = perProductRenderCount
+                        )
+                    }
+                    yieldIfForegroundBusy()
+                    coroutineScope {
+                        launch { prefetchWindForBounds(projectedBounds, TIER2_LOCAL_TARGET_ZOOM) }
+                        if (station != null) {
+                            launch {
+                                prefetchStationProduct(
+                                    station = station,
+                                    product = NexradProduct.N0B,
+                                    diskScanCount = targetFrameCount,
+                                    renderCount = perProductRenderCount
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     private fun scheduleLocalBackgroundPrefetch(
         activeStation: NexradStation?,
-        activeProduct: NexradProduct
+        activeProduct: NexradProduct,
+        forceRefreshSiblings: Boolean = false
     ) {
         backgroundPrefetchJob?.cancel()
         val centerLat = lastCameraLat
@@ -836,52 +1054,86 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         val prevLat = prevCameraLat
         val prevLon = prevCameraLon
         val zoom = lastCameraZoom
-        val bounds = lastViewportBounds ?: fallbackBoundsForCamera(centerLat, centerLon, zoom.coerceAtLeast(TIER2_TIMELINE_ZOOM))
+        val bounds = lastViewportBounds ?: projectBoundsForCamera(centerLat, centerLon, zoom.coerceAtLeast(TIER2_TIMELINE_ZOOM))
         val stationList = stations
+        val state = _uiState.value
+        val targetFrameCount = state.pastFrameCount
+        val activeFrameCount = if (activeProduct == NexradProduct.N0G) 0 else state.tier2Frames.size.coerceAtLeast(targetFrameCount)
+        val siblingRenderCount = computePrefetchRenderCount(
+            activeProduct = activeProduct,
+            activeFrameCount = activeFrameCount,
+            targetFrameCount = targetFrameCount,
+            isNeighbor = false
+        )
+        val neighborRenderCount = computePrefetchRenderCount(
+            activeProduct = activeProduct,
+            activeFrameCount = activeFrameCount,
+            targetFrameCount = targetFrameCount,
+            isNeighbor = true
+        )
+        val neighborDiskScanCount = minOf(targetFrameCount, NEIGHBOR_PREFETCH_SCAN_COUNT)
 
         backgroundPrefetchJob = viewModelScope.launch {
             delay(BACKGROUND_PREFETCH_DELAY)
             yieldIfForegroundBusy()
 
-            // Priority 1: Sibling local products for instant card-stack switching
+            val primaryStation = activeStation ?: NexradStationRegistry.selectActiveStation(
+                centerLat = centerLat,
+                centerLon = centerLon,
+                stations = stationList,
+                currentStation = null
+            )
+
+            // Priority 1: All sibling local products for instant card-stack switching
             when (activeProduct) {
                 NexradProduct.N0B -> {
-                    prefetchWindForBounds(bounds, zoom)
-                    yieldIfForegroundBusy()
-                    if (activeStation != null) {
-                        prefetchStationProduct(
-                            station = activeStation,
-                            product = NexradProduct.N0C,
-                            diskScanCount = PREFETCH_SCAN_COUNT,
-                            renderNewest = true
-                        )
+                    coroutineScope {
+                        launch { prefetchWindForBounds(bounds, zoom) }
+                        if (primaryStation != null) {
+                            launch {
+                                prefetchStationProduct(
+                                    station = primaryStation,
+                                    product = NexradProduct.N0C,
+                                    diskScanCount = targetFrameCount,
+                                    renderCount = siblingRenderCount,
+                                    forceRefreshList = forceRefreshSiblings
+                                )
+                            }
+                        }
                     }
                 }
                 NexradProduct.N0C -> {
-                    prefetchWindForBounds(bounds, zoom)
-                    yieldIfForegroundBusy()
-                    if (activeStation != null) {
-                        prefetchStationProduct(
-                            station = activeStation,
-                            product = NexradProduct.N0B,
-                            diskScanCount = PREFETCH_SCAN_COUNT,
-                            renderNewest = true
-                        )
+                    coroutineScope {
+                        launch { prefetchWindForBounds(bounds, zoom) }
+                        if (primaryStation != null) {
+                            launch {
+                                prefetchStationProduct(
+                                    station = primaryStation,
+                                    product = NexradProduct.N0B,
+                                    diskScanCount = targetFrameCount,
+                                    renderCount = siblingRenderCount,
+                                    forceRefreshList = forceRefreshSiblings
+                                )
+                            }
+                        }
                     }
                 }
                 NexradProduct.N0G -> {
-                    val nearest = NexradStationRegistry.selectActiveStation(
-                        centerLat = centerLat,
-                        centerLon = centerLon,
-                        stations = stationList,
-                        currentStation = null
-                    )
-                    if (nearest != null) {
+                    if (primaryStation != null) {
                         prefetchStationProduct(
-                            station = nearest,
+                            station = primaryStation,
                             product = NexradProduct.N0B,
-                            diskScanCount = PREFETCH_SCAN_COUNT,
-                            renderNewest = true
+                            diskScanCount = targetFrameCount,
+                            renderCount = siblingRenderCount,
+                            forceRefreshList = forceRefreshSiblings
+                        )
+                        yieldIfForegroundBusy()
+                        prefetchStationProduct(
+                            station = primaryStation,
+                            product = NexradProduct.N0C,
+                            diskScanCount = targetFrameCount,
+                            renderCount = siblingRenderCount,
+                            forceRefreshList = forceRefreshSiblings
                         )
                     }
                 }
@@ -889,12 +1141,6 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
 
             // Priority 2: Predicted neighbor station along pan vector for seamless station handoff
             yieldIfForegroundBusy()
-            val primaryStation = activeStation ?: NexradStationRegistry.selectActiveStation(
-                centerLat = centerLat,
-                centerLon = centerLon,
-                stations = stationList,
-                currentStation = null
-            )
             val neighbor = NexradStationRegistry.findPrefetchCandidateStations(
                 centerLat = centerLat,
                 centerLon = centerLon,
@@ -905,12 +1151,20 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                 maxCandidates = 1
             ).firstOrNull() ?: return@launch
 
-            val neighborProduct = if (activeProduct == NexradProduct.N0G) NexradProduct.N0B else activeProduct
+            val neighborPrimaryProduct = if (activeProduct == NexradProduct.N0G) NexradProduct.N0B else activeProduct
+            val neighborSecondaryProduct = if (neighborPrimaryProduct == NexradProduct.N0B) NexradProduct.N0C else NexradProduct.N0B
             prefetchStationProduct(
                 station = neighbor,
-                product = neighborProduct,
-                diskScanCount = PREFETCH_SCAN_COUNT,
-                renderNewest = true
+                product = neighborPrimaryProduct,
+                diskScanCount = neighborDiskScanCount,
+                renderCount = neighborRenderCount
+            )
+            yieldIfForegroundBusy()
+            prefetchStationProduct(
+                station = neighbor,
+                product = neighborSecondaryProduct,
+                diskScanCount = neighborDiskScanCount,
+                renderCount = 0
             )
         }
     }
@@ -925,11 +1179,14 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         ) {
             return
         }
-        runCatching {
+        try {
             val grid = windClient.fetchGrid(bounds, zoom, isPrefetch = true)
             if (activeWindGrid == null || grid.fetchedAtMs >= (activeWindGrid?.fetchedAtMs ?: 0L)) {
                 activeWindGrid = grid
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -937,60 +1194,97 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         station: NexradStation,
         product: NexradProduct,
         diskScanCount: Int,
-        renderNewest: Boolean
+        renderCount: Int,
+        forceRefreshList: Boolean = false
     ) {
         if (product == NexradProduct.N0G) return
         val targetFrameCount = _uiState.value.pastFrameCount
         val lookbackHours = maxOf(2, (targetFrameCount / 4) + 1)
-        val keys = runCatching {
-            s3Client.listLatestScanKeys(
-                s3Id = station.s3Id,
-                product = product,
-                frameCount = targetFrameCount,
-                maxHoursLookback = lookbackHours,
-                isPrefetch = true
-            )
-        }.getOrDefault(emptyList())
+
+        val (keys, maskKeys) = coroutineScope {
+            val primaryDeferred = async {
+                try {
+                    s3Client.listLatestScanKeys(
+                        s3Id = station.s3Id,
+                        product = product,
+                        frameCount = targetFrameCount,
+                        maxHoursLookback = lookbackHours,
+                        isPrefetch = true,
+                        forceRefresh = forceRefreshList
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            val maskDeferred = if (product == NexradProduct.N0C) {
+                async {
+                    try {
+                        s3Client.listLatestScanKeys(
+                            s3Id = station.s3Id,
+                            product = NexradProduct.N0B,
+                            frameCount = targetFrameCount + 2,
+                            maxHoursLookback = lookbackHours,
+                            isPrefetch = true,
+                            forceRefresh = forceRefreshList
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            } else {
+                null
+            }
+            primaryDeferred.await() to (maskDeferred?.await() ?: emptyList())
+        }
         if (keys.isEmpty()) return
 
-        val maskKeys = if (product == NexradProduct.N0C) {
-            runCatching {
-                s3Client.listLatestScanKeys(
-                    s3Id = station.s3Id,
-                    product = NexradProduct.N0B,
-                    frameCount = targetFrameCount + 2,
-                    maxHoursLookback = lookbackHours,
-                    isPrefetch = true
-                )
-            }.getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
         val maskKeyTimes = maskKeys.mapNotNull { key ->
             parseS3KeyTimestampMs(key)?.let { key to it }
         }
 
         val targetKeys = keys.takeLast(diskScanCount.coerceAtLeast(1)).asReversed()
-        val newestKey = targetKeys.first()
-        val newestMaskKey = matchMaskKey(newestKey, maskKeys, maskKeyTimes)
+        val effectiveRenderCount = renderCount.coerceIn(0, targetKeys.size)
 
-        if (renderNewest) {
+        for (key in targetKeys.take(effectiveRenderCount)) {
+            val maskKey = matchMaskKey(key, maskKeys, maskKeyTimes)
+            if (renderedFrameCache.get(renderCacheKey(key, maskKey)) != null) continue
             yieldIfForegroundBusy()
-            fetchAndRenderScan(newestKey, newestMaskKey, isPrefetch = true)
-        } else if (!s3Client.isCachedOnDisk(newestKey)) {
-            yieldIfForegroundBusy()
-            runCatching { s3Client.fetchScanBytes(newestKey, isPrefetch = true) }
+            fetchAndRenderScan(key, maskKey, isPrefetch = true)
         }
 
-        for (key in targetKeys.drop(1)) {
-            yieldIfForegroundBusy()
+        val remainingDownloads = LinkedHashSet<String>()
+        for (key in targetKeys.drop(effectiveRenderCount)) {
             if (!s3Client.isCachedOnDisk(key)) {
-                runCatching { s3Client.fetchScanBytes(key, isPrefetch = true) }
+                remainingDownloads.add(key)
             }
             val maskKey = matchMaskKey(key, maskKeys, maskKeyTimes)
             if (maskKey != null && !s3Client.isCachedOnDisk(maskKey)) {
-                yieldIfForegroundBusy()
-                runCatching { s3Client.fetchScanBytes(maskKey, isPrefetch = true) }
+                remainingDownloads.add(maskKey)
+            }
+        }
+
+        if (remainingDownloads.isNotEmpty()) {
+            val downloadConcurrency = Semaphore(PREFETCH_DOWNLOAD_CONCURRENCY)
+            coroutineScope {
+                remainingDownloads.map { s3Key ->
+                    async {
+                        downloadConcurrency.withPermit {
+                            yieldIfForegroundBusy()
+                            if (!s3Client.isCachedOnDisk(s3Key)) {
+                                try {
+                                    s3Client.fetchScanBytes(s3Key, isPrefetch = true)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                }
+                            }
+                        }
+                    }
+                }.awaitAll()
             }
         }
     }
@@ -1036,10 +1330,23 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         val cacheKey = renderCacheKey(s3Key, maskKey)
         renderedFrameCache.get(cacheKey)?.let { return it }
 
-        return runCatching {
-            val rawBytes = s3Client.fetchScanBytes(s3Key, isPrefetch = isPrefetch)
-            val maskBytes = maskKey?.let { key ->
-                runCatching { s3Client.fetchScanBytes(key, isPrefetch = isPrefetch) }.getOrNull()
+        return try {
+            val (rawBytes, maskBytes) = if (maskKey != null) {
+                coroutineScope {
+                    val primaryDeferred = async { s3Client.fetchScanBytes(s3Key, isPrefetch = isPrefetch) }
+                    val maskDeferred = async {
+                        try {
+                            s3Client.fetchScanBytes(maskKey, isPrefetch = isPrefetch)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    primaryDeferred.await() to maskDeferred.await()
+                }
+            } else {
+                s3Client.fetchScanBytes(s3Key, isPrefetch = isPrefetch) to null
             }
             if (isPrefetch) {
                 yieldIfForegroundBusy()
@@ -1056,7 +1363,11 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
             }
             renderedFrameCache.put(cacheKey, rendered)
             rendered
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun publishTier2Frames(
@@ -1182,10 +1493,16 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         syncAutoPlaybackState()
 
         val afterState = _uiState.value
-        if (lastCameraZoom >= TIER2_PREFETCH_ZOOM && afterState.tier2Product != NexradProduct.N0G) {
-            val station = afterState.activeStation
-            if (station != null && afterState.tier2Frames.size < clamped) {
-                loadTier2Station(station, afterState.tier2Product, incremental = true, forceRefresh = false)
+        if (lastCameraZoom >= TIER2_PREFETCH_ZOOM) {
+            if (afterState.tier2Product == NexradProduct.N0G) {
+                scheduleLocalBackgroundPrefetch(activeStation = null, activeProduct = NexradProduct.N0G)
+            } else {
+                val station = afterState.activeStation
+                if (station != null && afterState.tier2Frames.size < clamped) {
+                    loadTier2Station(station, afterState.tier2Product, incremental = true, forceRefresh = false)
+                } else if (station != null) {
+                    scheduleLocalBackgroundPrefetch(station, afterState.tier2Product)
+                }
             }
         }
     }
@@ -1229,7 +1546,8 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                 val updated = current.copy(
                     tier2Product = product,
                     activeStation = null,
-                    tier2Frames = emptyList()
+                    tier2Frames = emptyList(),
+                    isTier2Loading = false
                 )
                 val nextTime = clampTimeToTimeline(updated, current.currentTimeMs)
                 updated.copy(
@@ -1240,6 +1558,8 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
             syncAutoPlaybackState()
             if (lastCameraZoom >= TIER2_PREFETCH_ZOOM) {
                 loadWindGridForViewport(force = false)
+            } else if (lastCameraZoom >= TIER2_PREWARM_ZOOM) {
+                schedulePrewarmForCamera(lastCameraLat, lastCameraLon)
             }
         } else {
             windFetchJob?.cancel()
@@ -1248,14 +1568,19 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                 val updated = current.copy(
                     tier2Product = product,
                     tier2Frames = emptyList(),
-                    windGeoJson = null
+                    windGeoJson = null,
+                    isTier2Loading = false
                 )
                 val nextTime = clampTimeToTimeline(updated, current.currentTimeMs)
                 updated.copy(currentTimeMs = nextTime)
             }
-            syncAutoPlaybackState()
             if (lastCameraZoom >= TIER2_PREFETCH_ZOOM) {
                 evaluateTier2ForViewport(lastCameraLat, lastCameraLon, lastCameraZoom)
+            } else {
+                syncAutoPlaybackState()
+                if (lastCameraZoom >= TIER2_PREWARM_ZOOM) {
+                    schedulePrewarmForCamera(lastCameraLat, lastCameraLon)
+                }
             }
         }
     }
@@ -1554,16 +1879,20 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         const val FORECAST_CADENCE_MINUTES = 15
         private const val TIER2_FETCH_CONCURRENCY = 4
         private const val TIER2_RENDER_CONCURRENCY = 2
+        private const val TIER2_PROGRESSIVE_PUBLISH_STEP = 3
+        private const val PREFETCH_DOWNLOAD_CONCURRENCY = 2
         private const val TIER2_PREWARM_ZOOM = 6.0f
         private const val TIER2_UNLOAD_ZOOM = 6.8f
         private const val TIER2_PREFETCH_ZOOM = 7.2f
         private const val TIER2_TIMELINE_ZOOM = 8.0f
         private const val TIER2_LOCAL_TARGET_ZOOM = 8.4f
-        private const val PREFETCH_SCAN_COUNT = 4
+        private const val NEIGHBOR_PREFETCH_SCAN_COUNT = 6
+        private const val MIN_SIBLING_PREFETCH_RENDER_COUNT = 2
+        private const val ESTIMATED_RENDERED_FRAME_KB = 9216
         private const val MIN_RENDER_CACHE_KB = 48 * 1024
         private const val MAX_RENDER_CACHE_KB = 160 * 1024
         private val PREWARM_SETTLE_DELAY = 250.milliseconds
-        private val BACKGROUND_PREFETCH_DELAY = 450.milliseconds
+        private val BACKGROUND_PREFETCH_DELAY = 200.milliseconds
         private val PREFETCH_YIELD_POLL = 150.milliseconds
         private val MAX_PREFETCH_YIELD = 4.seconds
         private const val N0C_MASK_MAX_TIME_DIFF_MS = 10L * 60L * 1000L

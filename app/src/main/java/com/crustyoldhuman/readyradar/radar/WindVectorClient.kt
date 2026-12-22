@@ -4,10 +4,16 @@ package com.crustyoldhuman.readyradar.radar
 
 import com.crustyoldhuman.readyradar.RadarPrefetchTag
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import org.json.JSONObject
 import java.io.IOException
 import java.util.Locale
@@ -47,7 +53,8 @@ class WindGridPoint(
     val lon: Double,
     val timesMs: LongArray,
     val speedsMph: FloatArray,
-    val dirsDeg: FloatArray
+    val dirsDeg: FloatArray,
+    val phaseSlot: Int = 0
 )
 
 class WindGridData(
@@ -69,7 +76,9 @@ class WindGridData(
             var bearing = Math.toDegrees(atan2(u.toDouble(), v.toDouble()))
             if (bearing < 0.0) bearing += 360.0
 
-            val (iconId, scale) = iconAndScaleForSpeed(speedMph)
+            val tier = speedTierFor(speedMph)
+            val iconId = "wind-arrow-$tier"
+            val scale = 1.0f
             val coords = JSONArray().apply {
                 put(pt.lon)
                 put(pt.lat)
@@ -80,6 +89,8 @@ class WindGridData(
             }
             val props = JSONObject().apply {
                 put("icon", iconId)
+                put("tier", tier.toString())
+                put("phaseSlot", pt.phaseSlot)
                 put("bearing", bearing)
                 put("scale", scale.toDouble())
                 put("speedMph", speedMph.toDouble())
@@ -128,12 +139,12 @@ class WindGridData(
         return u to v
     }
 
-    private fun iconAndScaleForSpeed(speedMph: Float): Pair<String, Float> = when {
-        speedMph < 6f -> "wind-arrow-0" to 1.0f
-        speedMph < 14f -> "wind-arrow-1" to 1.0f
-        speedMph < 24f -> "wind-arrow-2" to 1.0f
-        speedMph < 38f -> "wind-arrow-3" to 1.0f
-        else -> "wind-arrow-4" to 1.0f
+    private fun speedTierFor(speedMph: Float): Int = when {
+        speedMph < 6f -> 0
+        speedMph < 14f -> 1
+        speedMph < 24f -> 2
+        speedMph < 38f -> 3
+        else -> 4
     }
 
     companion object {
@@ -158,17 +169,24 @@ class WindVectorClient(private val httpClient: OkHttpClient) {
         isPrefetch: Boolean = false
     ): WindGridData = withContext(Dispatchers.IO) {
         val padded = viewportBounds.padded(VIEWPORT_PAD_FRACTION)
-        val lats = ArrayList<Double>(GRID_COLS * GRID_ROWS)
-        val lons = ArrayList<Double>(GRID_COLS * GRID_ROWS)
+        val expectedCount = ((GRID_ROWS + 1) / 2) * GRID_COLS + (GRID_ROWS / 2) * (GRID_COLS - 1)
+        val lats = ArrayList<Double>(expectedCount)
+        val lons = ArrayList<Double>(expectedCount)
+        val phaseSlots = ArrayList<Int>(expectedCount)
 
         val latStep = (padded.north - padded.south) / GRID_ROWS
         val lonStep = (padded.east - padded.west) / GRID_COLS
         for (r in 0 until GRID_ROWS) {
             val lat = padded.south + (r + 0.5) * latStep
-            for (c in 0 until GRID_COLS) {
-                val lon = padded.west + (c + 0.5) * lonStep
+            val isOffsetRow = (r and 1) == 1
+            val colsInRow = if (isOffsetRow) GRID_COLS - 1 else GRID_COLS
+            val colStartOffset = if (isOffsetRow) 1.0 else 0.5
+            for (c in 0 until colsInRow) {
+                val lon = padded.west + (c + colStartOffset) * lonStep
                 lats.add(lat)
                 lons.add(lon)
+                val hash = (r * 317 + c * 613 + r * c * 97) and 0x7FFFFFFF
+                phaseSlots.add(hash % PHASE_SLOT_COUNT)
             }
         }
 
@@ -182,17 +200,12 @@ class WindVectorClient(private val httpClient: OkHttpClient) {
         if (isPrefetch) {
             requestBuilder.tag(RadarPrefetchTag::class.java, RadarPrefetchTag)
         }
-        val bodyText = httpClient.newCall(requestBuilder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Open-Meteo wind request failed with HTTP ${response.code}")
-            }
-            response.body.string()
-        }
+        val bodyText = executeString(requestBuilder.build())
         if (bodyText.isBlank()) {
             throw IOException("Empty Open-Meteo wind response")
         }
 
-        val points = parseGridResponse(bodyText, lats, lons)
+        val points = parseGridResponse(bodyText, lats, lons, phaseSlots)
         WindGridData(
             bounds = padded,
             zoom = zoom,
@@ -201,10 +214,36 @@ class WindVectorClient(private val httpClient: OkHttpClient) {
         )
     }
 
+    private suspend fun executeString(request: Request): String =
+        suspendCancellableCoroutine { cont ->
+            val call = httpClient.newCall(request)
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val text = response.use { res ->
+                            if (!res.isSuccessful) {
+                                throw IOException("Open-Meteo wind request failed with HTTP ${res.code}")
+                            }
+                            res.body.string()
+                        }
+                        if (cont.isActive) cont.resume(text)
+                    } catch (t: Throwable) {
+                        if (cont.isActive) cont.resumeWithException(t)
+                    }
+                }
+            })
+        }
+
     private fun parseGridResponse(
         bodyText: String,
         gridLats: List<Double>,
-        gridLons: List<Double>
+        gridLons: List<Double>,
+        gridPhaseSlots: List<Int>
     ): List<WindGridPoint> {
         val trimmed = bodyText.trim()
         val items = if (trimmed.startsWith("[")) {
@@ -243,13 +282,15 @@ class WindVectorClient(private val httpClient: OkHttpClient) {
 
             val lat = gridLats.getOrElse(i) { obj.optDouble("latitude", 0.0) }
             val lon = gridLons.getOrElse(i) { obj.optDouble("longitude", 0.0) }
+            val phaseSlot = gridPhaseSlots.getOrElse(i) { 0 }
             result.add(
                 WindGridPoint(
                     lat = lat,
                     lon = lon,
                     timesMs = validTimes.copyOf(count),
                     speedsMph = validSpeeds.copyOf(count),
-                    dirsDeg = validDirs.copyOf(count)
+                    dirsDeg = validDirs.copyOf(count),
+                    phaseSlot = phaseSlot
                 )
             )
         }
@@ -259,7 +300,8 @@ class WindVectorClient(private val httpClient: OkHttpClient) {
     companion object {
         private const val OPEN_METEO_BASE_URL = "https://api.open-meteo.com/v1/forecast"
         private const val GRID_COLS = 6
-        private const val GRID_ROWS = 8
+        private const val GRID_ROWS = 11
         private const val VIEWPORT_PAD_FRACTION = 0.30
+        const val PHASE_SLOT_COUNT = 24
     }
 }
