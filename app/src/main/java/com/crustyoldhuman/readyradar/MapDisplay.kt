@@ -4140,22 +4140,28 @@ private fun SavedLocationsDropdownCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = AppIcons.LocationPin,
-                        contentDescription = null,
-                        tint = pinColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = location.name,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.LocationPin,
+                            contentDescription = null,
+                            tint = pinColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = location.name,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
                     if (isEditMode) {
                         Box(
                             modifier = Modifier
@@ -4306,7 +4312,9 @@ private fun SaveNewLocationDialog(
     onSave: (String) -> Unit,
     onCancel: () -> Unit
 ) {
-    var locationName by remember(initialName) { mutableStateOf(initialName) }
+    var locationName by remember(initialName) {
+        mutableStateOf(initialName.take(MapDisplayModel.MAX_SAVED_LOCATION_NAME_LENGTH))
+    }
     val canSave = locationName.isNotBlank()
     val selectedColor = remember(selectedColorHex) {
         Color(runCatching { selectedColorHex.toColorInt() }.getOrDefault(android.graphics.Color.RED))
@@ -4342,7 +4350,7 @@ private fun SaveNewLocationDialog(
 
                 OutlinedTextField(
                     value = locationName,
-                    onValueChange = { locationName = it },
+                    onValueChange = { locationName = it.take(MapDisplayModel.MAX_SAVED_LOCATION_NAME_LENGTH) },
                     singleLine = true,
                     placeholder = {
                         Text(

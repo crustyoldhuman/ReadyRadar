@@ -394,7 +394,7 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
 
     fun commitPendingSavedLocation(rawName: String) {
         val pending = _pendingSavedLocation.value ?: return
-        val trimmedName = rawName.trim()
+        val trimmedName = rawName.trim().take(MAX_SAVED_LOCATION_NAME_LENGTH).trim()
         if (trimmedName.isEmpty()) return
         val newLocation = SavedLocation(
             id = UUID.randomUUID().toString(),
@@ -427,7 +427,7 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
 
     fun commitEditingSavedLocation(rawName: String) {
         val editing = _editingSavedLocation.value ?: return
-        val trimmedName = rawName.trim()
+        val trimmedName = rawName.trim().take(MAX_SAVED_LOCATION_NAME_LENGTH).trim()
         if (trimmedName.isEmpty()) return
         val updated = _savedLocations.value
             .map { loc ->
@@ -475,7 +475,7 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
-                    val name = obj.optString("name", "").trim()
+                    val name = obj.optString("name", "").trim().take(MAX_SAVED_LOCATION_NAME_LENGTH).trim()
                     if (name.isEmpty()) continue
                     val id = obj.optString("id", "").ifBlank { UUID.randomUUID().toString() }
                     val lat = obj.optDouble("lat", Double.NaN)
@@ -655,6 +655,7 @@ class MapDisplayModel(application: Application) : AndroidViewModel(application) 
         private const val GPL_LICENSE_ASSET_NAME = "GPL_3.0_LICENSE.TXT"
 
         const val DEFAULT_SAVED_PIN_COLOR_HEX = "#EF4444"
+        const val MAX_SAVED_LOCATION_NAME_LENGTH = 24
 
         val SAVED_PIN_COLOR_PRESETS: List<String> = listOf(
             "#EF4444",
