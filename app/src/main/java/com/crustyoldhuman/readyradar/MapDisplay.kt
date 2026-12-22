@@ -474,10 +474,11 @@ fun MapDisplay(
         radarState.hasTier2Frames,
         radarState.windGeoJson,
         radarState.hasWindVectors,
+        mapTheme,
         loadedStyle
     ) {
         val style = loadedStyle ?: return@LaunchedEffect
-        syncRadarLayers(style, radarState, appliedRadarCache)
+        syncRadarLayers(style, radarState, mapTheme, appliedRadarCache)
     }
 
     val latestMapZoom by rememberUpdatedState(mapZoom)
@@ -1541,6 +1542,7 @@ private class AppliedRadarCache {
     var windVisible: Boolean = false
     var windIconsRegistered: Boolean = false
     var windStreaksRegistered: Boolean = false
+    var windStreaksLightOutline: Boolean? = null
     val windStreakLayers = arrayOfNulls<SymbolLayer>(WIND_STREAK_FRAME_COUNT)
     val windStreakAppliedAlpha = FloatArray(WIND_STREAK_FRAME_COUNT) { -1f }
     val windStreakAppliedZoomExpr = BooleanArray(WIND_STREAK_FRAME_COUNT)
@@ -1697,6 +1699,7 @@ private val RADAR_LOCAL_TIME_FORMAT: DateTimeFormatter =
 private fun syncRadarLayers(
     style: Style,
     radarState: RadarUiState,
+    mapTheme: MapTheme,
     cache: AppliedRadarCache
 ) {
     val tier2Frame = radarState.activeTier2Frame
@@ -1755,7 +1758,7 @@ private fun syncRadarLayers(
 
     if (hasWind) {
         ensureWindArrowImages(style, cache)
-        ensureWindStreakImages(style, cache)
+        ensureWindStreakImages(style, isLightOutline = mapTheme == MapTheme.LIGHT, cache = cache)
         val existingWindSource = style.getSource(RADAR_WIND_SOURCE_ID) as? GeoJsonSource
         if (existingWindSource == null) {
             style.addSource(GeoJsonSource(RADAR_WIND_SOURCE_ID, windGeoJson))
@@ -2245,6 +2248,10 @@ private val WIND_STREAK_LANES = listOf(
 )
 
 private const val WIND_STREAK_DRAW_SCALE = 0.5f
+private const val WIND_STREAK_DARK_HALO_RGB = 0x000B1016
+private const val WIND_STREAK_LIGHT_HALO_SHADE = 0.22f
+private const val WIND_STREAK_DARK_HALO_ALPHA = 0.45f
+private const val WIND_STREAK_LIGHT_HALO_ALPHA = 0.70f
 
 private fun windStreakLayerId(frameIdx: Int): String = "$RADAR_WIND_STREAK_LAYER_PREFIX$frameIdx"
 
@@ -2258,16 +2265,28 @@ private fun darkenWindStreakColor(argb: Int): Int {
     return android.graphics.Color.HSVToColor(hsv)
 }
 
-private fun ensureWindStreakImages(style: Style, cache: AppliedRadarCache) {
-    if (cache.windStreaksRegistered && style.getImage(windStreakImageId(0, 0)) != null) return
+private fun darkenWindStreakHaloRgb(argb: Int, shadeFraction: Float = WIND_STREAK_LIGHT_HALO_SHADE): Int {
+    val scale = 1f - shadeFraction.coerceIn(0f, 1f)
+    val r = (android.graphics.Color.red(argb) * scale).roundToInt().coerceIn(0, 255)
+    val g = (android.graphics.Color.green(argb) * scale).roundToInt().coerceIn(0, 255)
+    val b = (android.graphics.Color.blue(argb) * scale).roundToInt().coerceIn(0, 255)
+    return (r shl 16) or (g shl 8) or b
+}
+
+private fun ensureWindStreakImages(style: Style, isLightOutline: Boolean, cache: AppliedRadarCache) {
+    val outlineMatches = cache.windStreaksLightOutline == isLightOutline
+    if (cache.windStreaksRegistered && outlineMatches && style.getImage(windStreakImageId(0, 0)) != null) return
+    val haloAlphaScale = if (isLightOutline) WIND_STREAK_LIGHT_HALO_ALPHA else WIND_STREAK_DARK_HALO_ALPHA
     val batch = HashMap<String, android.graphics.Bitmap>(WIND_ARROW_TIERS.size * WIND_STREAK_FRAME_COUNT)
     for (tierIdx in WIND_ARROW_TIERS.indices) {
-        val darkerArgb = darkenWindStreakColor(WIND_ARROW_TIERS[tierIdx].colorArgb)
+        val arrowArgb = WIND_ARROW_TIERS[tierIdx].colorArgb
+        val darkerArgb = darkenWindStreakColor(arrowArgb)
+        val haloRgb = if (isLightOutline) darkenWindStreakHaloRgb(darkerArgb) else WIND_STREAK_DARK_HALO_RGB
         val tierSpec = WIND_STREAK_TIERS[tierIdx]
         for (frameIdx in 0 until WIND_STREAK_FRAME_COUNT) {
             val id = windStreakImageId(tierIdx, frameIdx)
-            if (style.getImage(id) == null) {
-                batch[id] = createWindStreakBitmap(tierSpec, darkerArgb, frameIdx)
+            if (!outlineMatches || style.getImage(id) == null) {
+                batch[id] = createWindStreakBitmap(tierSpec, darkerArgb, haloRgb, haloAlphaScale, frameIdx)
             }
         }
     }
@@ -2275,6 +2294,7 @@ private fun ensureWindStreakImages(style: Style, cache: AppliedRadarCache) {
         style.addImages(batch)
     }
     cache.windStreaksRegistered = true
+    cache.windStreaksLightOutline = isLightOutline
 }
 
 private fun ensureWindStreakLayers(style: Style, cache: AppliedRadarCache) {
@@ -2387,6 +2407,8 @@ private fun applyWindStreakAnimationPhase(
 private fun createWindStreakBitmap(
     spec: WindStreakTierSpec,
     streakColorArgb: Int,
+    haloRgb: Int,
+    haloAlphaScale: Float,
     frameIdx: Int
 ): android.graphics.Bitmap {
     val bmp = createBitmap(spec.bitmapWidthPx, spec.bitmapHeightPx)
@@ -2402,7 +2424,6 @@ private fun createWindStreakBitmap(
     val cy = spec.bitmapHeightPx.toFloat()
     val baseLoopPhase = frameIdx.toFloat() / WIND_STREAK_FRAME_COUNT.toFloat()
     val coreRgb = streakColorArgb and 0x00FFFFFF
-    val haloRgb = 0x000B1016
     val haloExtraPx = 3.2f
 
     val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -2459,7 +2480,7 @@ private fun createWindStreakBitmap(
         val y2 = cy - a2
         val y3 = cy - a3
 
-        val haloBaseAlpha = streakAlpha * 0.45f
+        val haloBaseAlpha = streakAlpha * haloAlphaScale
         haloPaint.strokeWidth = spec.strokeWidthPx * 0.82f + haloExtraPx
         haloPaint.color = haloRgb or (((haloBaseAlpha * 0.62f * 255f).roundToInt().coerceIn(0, 255)) shl 24)
         canvas.drawLine(x1, y1, x2, y2, haloPaint)
