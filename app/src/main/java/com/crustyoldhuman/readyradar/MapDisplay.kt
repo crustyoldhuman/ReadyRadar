@@ -1643,6 +1643,7 @@ private const val RADAR_CROSSFADE_END_ZOOM = 8.0f
 private const val RADAR_LOCAL_MODE_ZOOM = 8.0f
 private const val RADAR_NATIONAL_ZOOM_TARGET = 4.2
 private const val RADAR_LOCAL_ZOOM_TARGET = 8.4
+private const val HRRR_FORECAST_MAX_ZOOM = 7.0f
 private const val TIER1_PLAYING_LOOKAHEAD = 3
 private const val MAX_RETAINED_TIER1_LAYERS = 84
 
@@ -1901,7 +1902,7 @@ private fun syncRadarLayers(
         if (style.getSource(sourceId) == null) {
             val tileSet = TileSet("2.2.0", tile.tileUrl).apply {
                 minZoom = 2.0f
-                maxZoom = 8.0f
+                maxZoom = if (isForecast) HRRR_FORECAST_MAX_ZOOM else 8.0f
                 setBounds(
                     tile.region.west,
                     tile.region.south,
