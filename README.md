@@ -61,9 +61,11 @@ Tap the **Theme** button on the side toolbar to switch between
 * **Satellite:** Offline U.S. satellite overview blending into high-res USGS imagery up close.
 
 ### Saved Locations
-* **Drop a Pin:** Long-press anywhere on the map, give it a name, and pick from 8 pin colors.
+* **Drop a Pin:** Long-press anywhere on the map, give it a name, and pick from 12 pin colors.
 * **Fast Jump:** Tap **Saved Locations** at the top—or press and slide straight down in one motion to pick a spot and fly right to it.
 * **Quick Edit:** Tap **Edit Locations** in the menu to rename, recolor, or delete pins inline.
+<p align=center><img width="220" src="https://github.com/user-attachments/assets/c42149c0-dd6b-4530-9f56-6892493a498f" /></p>
+
 
 ### Customizable Controls
 * **Left or Right Handed:** Flip the side toolbar and bottom bar alignment between **Left** and **Right** in Settings.
