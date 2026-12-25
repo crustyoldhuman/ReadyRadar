@@ -136,7 +136,7 @@ Windows 10/11. A lightweight video player for Windows and the web.
   * Microsoft Store: https://apps.microsoft.com/detail/9P074TF9RTJ2
   * Try in Browser: https://crustyoldhuman.github.io/Rapt/RaptVideoPlayer.html
 
-<p align=center><img height="175" src="https://github.com/user-attachments/assets/18b09cc3-1475-4b77-814c-465702004802" /></p>
+<p align=center><img height="175" src="https://github.com/user-attachments/assets/7dcf7c16-474f-4229-a1db-9499117c6a31" /></p>
 
 ---
 *ReadyRadar was created with love by [crustyoldhuman](https://github.com/crustyoldhuman)*
