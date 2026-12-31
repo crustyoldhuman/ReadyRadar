@@ -1,5 +1,5 @@
 <h1 align="center">
-<img width="100" alt="ReadyRadarIcon" src="https://github.com/user-attachments/assets/d8071982-ee06-44a5-bc8c-a5a001f41151" />
+<img width="125" alt="ReadyRadarIcon" src="https://github.com/user-attachments/assets/d8071982-ee06-44a5-bc8c-a5a001f41151" />
 <p align=center>ReadyRadar is so ready to show you the radar</p>
 </h1>
 <p align=center>
